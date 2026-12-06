@@ -11,6 +11,11 @@ class AmoledDisplayDriver : public Driver {
     bool selectVariant(int variant);
     void init() override;
     void setBrightness(int brightness) override { panel->setBrightness(brightness); };
+    void setScreenRotation(int quarterTurns) override {
+        if (panel)
+            panel->setUserRotation(quarterTurns);
+    }
+    bool supportsScreenRotation() override { return true; }
     bool supportsSDCard() override;
     bool installSDCard() override;
     bool supportsUART() override { return true; }

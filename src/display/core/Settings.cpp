@@ -386,6 +386,9 @@ void Settings::setPumpMaxErpm(int erpm) { pumpMaxErpm.set(std::clamp(erpm, 10000
 
 void Settings::setThemeMode(int theme_mode) { themeMode.set(theme_mode); }
 
+// Quarter turns, any integer is folded into 0..3.
+void Settings::setScreenRotation(int quarter_turns) { screenRotation.set(((quarter_turns % 4) + 4) % 4); }
+
 void Settings::setStatusDisplayMode(int status_display_mode) { statusDisplayMode.set(status_display_mode); }
 
 void Settings::setHistoryIndex(int history_index) { historyIndex.set(history_index); }

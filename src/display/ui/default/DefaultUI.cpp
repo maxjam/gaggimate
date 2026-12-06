@@ -371,6 +371,7 @@ void DefaultUI::loop() {
         rerender = false;
         lastRender = now;
         applyTheme();
+        applyScreenRotation();
         if (controller->isErrorState()) {
             changeScreen(SCREEN_ID_STANDBY_SCREEN);
         }
@@ -588,6 +589,7 @@ void DefaultUI::setupPanel() {
     applyGaugeSetpointStyle(gaugeSetpointsInside);
     setupState();
     applyTheme();
+    applyScreenRotation(); // before the first frame, so the start screen is turned too
     // First run boots straight into the welcome screen; it stays until the setup wizard finishes or is skipped
     welcomeActive = !controller->getSettings().isSetupDone();
     if (welcomeActive) {
@@ -1463,6 +1465,22 @@ void DefaultUI::applyTheme() {
             lv_chart_refresh(profileChart);
         }
     }
+}
+
+// fork (maxa4turbo.20): the display board is mounted turned (Settings: Screen Rotation). The panel driver turns the
+// frame on its way to the panel and turns touch points back; LVGL and the screens keep working upright. Runs on the
+// UI task like every flush and touch read, and takes effect with the next frame, without a restart.
+void DefaultUI::applyScreenRotation() {
+    const int turns = controller->getSettings().getScreenRotation();
+    if (turns == currentScreenRotation) {
+        return;
+    }
+    currentScreenRotation = turns;
+    if (panelDriver == nullptr) {
+        return;
+    }
+    panelDriver->setScreenRotation(turns);
+    lv_obj_invalidate(lv_scr_act()); // the frame goes to the panel again, turned the new way
 }
 
 void DefaultUI::loopTask(void *arg) {

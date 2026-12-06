@@ -92,6 +92,13 @@ class Amoled_DisplayPanel : public Display {
 
     void setRotation(uint8_t rotation);
 
+    // fork (maxa4turbo.20): board mounted turned clockwise by `quarterTurns` (0..3), see common/ScreenRotation.h.
+    // Not the panel's own rotation above (CO5300 can mirror, it cannot turn a quarter): the frame is turned in
+    // software on its way to the panel, and touch points are turned back.
+    void setUserRotation(int quarterTurns);
+    uint8_t getUserRotation() const { return _userTurns; }
+    bool pushesOncePerRefresh() override { return _userTurns != 0; }
+
   private:
     bool initTouch();
     bool initDisplay(Amoled_Display_Panel_Color_Order colorOrder);
@@ -103,6 +110,13 @@ class Amoled_DisplayPanel : public Display {
     CO5300 *display = nullptr;
 
     uint8_t currentBrightness = 0;
+
+    // fork (maxa4turbo.20): software rotation
+    bool ensureRotationStrip();
+    uint8_t _userTurns = 0;
+    uint16_t *_rotStrip = nullptr; // internal RAM, _rotStripRows rows of the panel frame
+    int16_t _rotStripRows = 0;
+    bool _rotStripFailed = false;
 
     Amoled_Display_Panel_Type panelType = DISPLAY_UNKNOWN;
     Amoled_Display_Panel_TouchType touchType = TOUCH_UNKNOWN;

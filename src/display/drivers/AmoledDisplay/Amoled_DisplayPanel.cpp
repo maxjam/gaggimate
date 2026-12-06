@@ -2,7 +2,9 @@
 #include "Arduino_GFX_Library.h"
 #include "pin_config.h"
 #include <algorithm>
+#include <display/drivers/common/ScreenRotation.h>
 #include <esp_adc_cal.h>
+#include <esp_heap_caps.h>
 
 Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
     : hwConfig(hw_config), displayBus(nullptr), display(nullptr), _touchDrv(nullptr), _wakeupMethod(WAKEUP_FROM_NONE),
@@ -12,6 +14,11 @@ Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
 
 Amoled_DisplayPanel::~Amoled_DisplayPanel() {
     uninstallSD();
+
+    if (_rotStrip) {
+        heap_caps_free(_rotStrip);
+        _rotStrip = nullptr;
+    }
 
     if (_touchDrv) {
         delete _touchDrv;
@@ -147,7 +154,12 @@ void Amoled_DisplayPanel::wakeup() {}
 
 uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_t get_point) {
     if (touchType == TOUCH_CST92XX) {
-        return _touchDrv->getPoint(x_array, y_array, _touchDrv->getSupportTouchPoint());
+        const uint8_t touched = _touchDrv->getPoint(x_array, y_array, _touchDrv->getSupportTouchPoint());
+        // fork (maxa4turbo.20): board mounted turned. LVGL reads one point, so the first one is turned back.
+        if (touched > 0 && _userTurns != 0) {
+            screen_rotation::touchToLogical(_userTurns, static_cast<int16_t>(width()), x_array[0], y_array[0]);
+        }
+        return touched;
     }
 
     if (!_touchDrv || !_touchDrv->isPressed()) {
@@ -180,6 +192,11 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
         }
     }
 
+    // fork (maxa4turbo.20): board mounted turned, see setUserRotation()
+    if (points > 0 && _userTurns != 0) {
+        screen_rotation::touchToLogical(_userTurns, static_cast<int16_t>(width()), x_array[0], y_array[0]);
+    }
+
     return points;
 }
 
@@ -209,9 +226,65 @@ uint16_t Amoled_DisplayPanel::getBattVoltage(void) {
 }
 
 void Amoled_DisplayPanel::pushColors(uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t *data) {
-    if (displayBus && display) {
-        display->draw16bitRGBBitmap(x, y, data, width, height);
+    if (!(displayBus && display)) {
+        return;
     }
+
+    // fork (maxa4turbo.20): board mounted turned. LVGL runs this panel in direct mode, so `data` is the whole upright
+    // frame. The panel gets the same full-frame window and the same number of pixels as without rotation; the pixels
+    // are put in panel order a strip at a time in internal RAM and sent strip after strip. The window is set once,
+    // each strip continues the memory write where the last one stopped (the library's own text and bitmap drawing
+    // sends its pixels to this panel in separate writes like that).
+    if (_userTurns != 0 && x == 0 && y == 0 && width == hwConfig.lcd_width && height == hwConfig.lcd_height && _rotStrip) {
+        const int16_t n = static_cast<int16_t>(width);
+        display->startWrite();
+        display->writeAddrWindow(0, 0, width, height);
+        for (int16_t y0 = 0; y0 < n; y0 += _rotStripRows) {
+            const int16_t rows = static_cast<int16_t>(std::min<int>(_rotStripRows, n - y0));
+            screen_rotation::fillRows(_userTurns, n, data, y0, rows, _rotStrip);
+            display->writePixels(_rotStrip, static_cast<uint32_t>(rows) * n);
+        }
+        display->endWrite();
+        return;
+    }
+
+    display->draw16bitRGBBitmap(x, y, data, width, height);
+}
+
+// fork (maxa4turbo.20): RAM for one strip of the turned frame. Internal RAM on purpose (the frame it is built from
+// is in PSRAM and goes through the cache); 16 rows are 14.9 KB, fewer rows if that much is not free.
+bool Amoled_DisplayPanel::ensureRotationStrip() {
+    if (_rotStrip) {
+        return true;
+    }
+    if (_rotStripFailed) {
+        return false;
+    }
+    for (const int16_t rows : {16, 8, 4, 2}) {
+        const size_t bytes = static_cast<size_t>(rows) * hwConfig.lcd_width * sizeof(uint16_t);
+        auto *strip = static_cast<uint16_t *>(heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        if (strip) {
+            _rotStrip = strip;
+            _rotStripRows = rows;
+            ESP_LOGI("Amoled_DisplayPanel", "Screen rotation: strip of %d rows (%u bytes)", rows, static_cast<unsigned>(bytes));
+            return true;
+        }
+    }
+    _rotStripFailed = true;
+    ESP_LOGE("Amoled_DisplayPanel", "Screen rotation: no RAM for a strip, picture stays as built");
+    return false;
+}
+
+void Amoled_DisplayPanel::setUserRotation(int quarterTurns) {
+    uint8_t turns = screen_rotation::normalize(quarterTurns);
+    if (turns != 0 && hwConfig.lcd_width != hwConfig.lcd_height) {
+        ESP_LOGW("Amoled_DisplayPanel", "Screen rotation needs a square panel");
+        turns = 0;
+    }
+    if (turns != 0 && !ensureRotationStrip()) {
+        turns = 0;
+    }
+    _userTurns = turns;
 }
 
 void Amoled_DisplayPanel::setRotation(uint8_t rotation) {

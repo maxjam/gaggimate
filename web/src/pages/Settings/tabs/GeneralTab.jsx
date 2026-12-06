@@ -273,6 +273,26 @@ export function GeneralTab({
                 <option value={1}>{t`Light Theme`}</option>
               </select>
             </SettingsFormField>
+            {/* fork (maxa4turbo.20): display board mounted turned; the panel driver turns picture and touch */}
+            <SettingsFormField
+              label={t`Screen Rotation`}
+              htmlFor='screenRotation'
+              helpText={t`For a display board that is mounted turned. Picture and touch turn with it, no restart needed. Round AMOLED displays only.`}
+              noMargin
+            >
+              <select
+                id='screenRotation'
+                name='screenRotation'
+                className='select select-bordered w-full'
+                value={formData.screenRotation ?? 0}
+                onChange={onChange('screenRotation')}
+              >
+                <option value={0}>{t`As built (USB port on the left)`}</option>
+                <option value={3}>{t`USB port at the bottom`}</option>
+                <option value={2}>{t`USB port on the right`}</option>
+                <option value={1}>{t`USB port on top`}</option>
+              </select>
+            </SettingsFormField>
             {pressureAvailable.value && (
               <SettingsFormField
                 label={t`Brew Status Display`}

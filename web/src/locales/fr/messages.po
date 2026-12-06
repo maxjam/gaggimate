@@ -396,6 +396,10 @@ msgstr "Application et attente du contrôleur…"
 msgid "Are you sure you want to delete \"{itemName}\"?"
 msgstr "Voulez-vous vraiment supprimer « {itemName} » ?"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "As built (USB port on the left)"
+msgstr ""
+
 #: src/pages/Settings/tabs/MachineTab.jsx
 msgid "At how many bars should the pump assist stop. This makes it so the pump will only run when steam is flowing."
 msgstr "À combien de bars l'assistance de la pompe doit s'arrêter. Ainsi, la pompe ne fonctionne que lorsque la vapeur s'écoule."
@@ -2162,6 +2166,10 @@ msgstr "Rincer"
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "For 120 V machines, heater coordination should generally remain enabled. Running the brew and steam heaters simultaneously can overload the circuit, blow a fuse or trip a breaker, and create a fire hazard. Only disable it if the machine and supply circuit are rated to power both heaters together."
 msgstr "Sur les machines 120 V, la coordination des chauffes doit généralement rester activée. Faire fonctionner simultanément les résistances d'extraction et de vapeur peut surcharger le circuit, faire griller un fusible ou déclencher un disjoncteur, et créer un risque d'incendie. Ne la désactivez que si la machine et le circuit d'alimentation sont dimensionnés pour alimenter les deux résistances en même temps."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "For a display board that is mounted turned. Picture and touch turn with it, no restart needed. Round AMOLED displays only."
+msgstr ""
 
 #: src/pages/SetupWizard/index.jsx
 msgid "For further information on how to use and configure GaggiMate please consult our documentation and guides!"
@@ -4800,6 +4808,10 @@ msgstr "Analyse des fichiers de l'historique des shots..."
 msgid "Scanning..."
 msgstr "Recherche..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Screen Rotation"
+msgstr ""
+
 #: src/components/TabBar.jsx
 msgid "Scroll tabs left"
 msgstr "Faire défiler les onglets vers la gauche"
@@ -6424,6 +6436,18 @@ msgstr "Envoi..."
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Upper bound on the identification test. Most espresso boilers resolve within 60–120 s. Extend if Autotune fails before peak slope is detected."
 msgstr "Limite supérieure du test d'identification. La plupart des chaudières d'espresso se stabilisent en 60 à 120 s. Augmentez-la si l'autotune échoue avant la détection de la pente maximale."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port at the bottom"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port on the right"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port on top"
+msgstr ""
 
 #: src/pages/Statistics/components/StatisticsSearchHelp.jsx
 msgid "Use <0>></0>, <1>>=</1>, <2><</2>, <3><=</3>, <4>=</4>"

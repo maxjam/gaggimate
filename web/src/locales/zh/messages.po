@@ -396,6 +396,10 @@ msgstr "正在应用并等待控制器…"
 msgid "Are you sure you want to delete \"{itemName}\"?"
 msgstr "确定要删除“{itemName}”吗？"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "As built (USB port on the left)"
+msgstr ""
+
 #: src/pages/Settings/tabs/MachineTab.jsx
 msgid "At how many bars should the pump assist stop. This makes it so the pump will only run when steam is flowing."
 msgstr "泵辅助在多少 bar 时停止。这样泵只会在蒸汽流出时运行。"
@@ -2162,6 +2166,10 @@ msgstr "冲洗水"
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "For 120 V machines, heater coordination should generally remain enabled. Running the brew and steam heaters simultaneously can overload the circuit, blow a fuse or trip a breaker, and create a fire hazard. Only disable it if the machine and supply circuit are rated to power both heaters together."
 msgstr "对于 120 V 咖啡机，通常应保持启用加热协调。同时运行冲煮和蒸汽加热器可能会使电路过载、烧断保险丝或使断路器跳闸，并引发火灾隐患。仅当咖啡机和供电电路的额定值足以同时为两个加热器供电时，才可禁用此功能。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "For a display board that is mounted turned. Picture and touch turn with it, no restart needed. Round AMOLED displays only."
+msgstr ""
 
 #: src/pages/SetupWizard/index.jsx
 msgid "For further information on how to use and configure GaggiMate please consult our documentation and guides!"
@@ -4800,6 +4808,10 @@ msgstr "正在扫描萃取历史文件..."
 msgid "Scanning..."
 msgstr "扫描中..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Screen Rotation"
+msgstr ""
+
 #: src/components/TabBar.jsx
 msgid "Scroll tabs left"
 msgstr "向左滚动标签页"
@@ -6424,6 +6436,18 @@ msgstr "上传中..."
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Upper bound on the identification test. Most espresso boilers resolve within 60–120 s. Extend if Autotune fails before peak slope is detected."
 msgstr "辨识测试的时长上限。大多数意式咖啡机锅炉在 60–120 秒内完成。如果自动整定在检测到峰值斜率前失败，请延长此值。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port at the bottom"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port on the right"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "USB port on top"
+msgstr ""
 
 #: src/pages/Statistics/components/StatisticsSearchHelp.jsx
 msgid "Use <0>></0>, <1>>=</1>, <2><</2>, <3><=</3>, <4>=</4>"

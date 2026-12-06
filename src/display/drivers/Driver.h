@@ -16,6 +16,10 @@ class Driver {
     virtual bool isCompatible();
     virtual void init();
     virtual void setBrightness(int brightness);
+    // fork (maxa4turbo.20): the board is mounted turned clockwise by this many quarter turns (0..3); picture and
+    // touch are turned back. Panels without it keep their picture as it is.
+    virtual void setScreenRotation(int quarterTurns) { (void)quarterTurns; }
+    virtual bool supportsScreenRotation() { return false; }
     virtual bool supportsSDCard();
     virtual bool installSDCard();
     // Boards wired straight to the controller PCB report their UART pins here.

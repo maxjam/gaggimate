@@ -79,6 +79,7 @@ class DefaultUI {
     void markProfileClean() { profileDirty = false; }
 
     void applyTheme();
+    void applyScreenRotation(); // fork (maxa4turbo.20)
 
     bool isTaskHealthy() const {
         return is_task_healthy(eTaskGetState(taskHandle)) && is_task_healthy(eTaskGetState(profileTaskHandle));
@@ -245,6 +246,7 @@ class DefaultUI {
     std::vector<bool> favoritedHasImage;
     int profilesGeneration = 0; // bumped on every reload so previews re-render
     int currentThemeMode = -1;  // Force applyTheme on first loop
+    int currentScreenRotation = -1; // fork (maxa4turbo.20): same for applyScreenRotation
 
     // Screen change
     ScreensEnum targetScreen = ScreensEnum::SCREEN_ID_STANDBY_SCREEN;

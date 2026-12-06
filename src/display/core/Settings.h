@@ -355,6 +355,9 @@ class Settings {
     bool isPumpSpeedControl() const { return pumpSpeedControl.get(); }
     int getPumpMaxErpm() const { return pumpMaxErpm.get(); }
     int getThemeMode() const { return themeMode.get(); }
+    // maxa4turbo.20: the display board is mounted turned clockwise by this many quarter turns (0..3); the panel
+    // driver turns picture and touch to match (drivers/common/ScreenRotation.h).
+    int getScreenRotation() const { return screenRotation.get(); }
     int getStatusDisplayMode() const { return statusDisplayMode.get(); } // STATUS_DISPLAY_*
     int getHistoryIndex() const { return historyIndex.get(); }
 
@@ -483,6 +486,7 @@ class Settings {
     void setPumpSpeedControl(bool speedControl);
     void setPumpMaxErpm(int erpm);
     void setThemeMode(int theme_mode);
+    void setScreenRotation(int quarter_turns);
     void setStatusDisplayMode(int status_display_mode);
     void setHistoryIndex(int history_index);
     [[deprecated]]
@@ -632,6 +636,7 @@ class Settings {
     Property<int> standbyBrightnessTimeout{registry, "standby_bt", 60000}; // 60 seconds default
     Property<int> wifiApTimeout{registry, "wifi_apt", DEFAULT_WIFI_AP_TIMEOUT_MS};
     Property<int> themeMode{registry, "theme", 0};
+    Property<int> screenRotation{registry, "scr_rot", 0}; // fork: quarter turns clockwise, 0..3
     Property<int> statusDisplayMode{registry, "sdm", STATUS_DISPLAY_PROGRESS};
 
     // Warning levels (WarningLevel)

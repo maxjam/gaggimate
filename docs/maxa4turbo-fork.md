@@ -315,6 +315,29 @@ It is the flow loop of a flow phase with the same `kp`, `ki`, *dead zone %* (and
 
 **Tests.** `pio test -e native -f test_power_flow_cap -f test_pump_power_cap`: the cap logic in `PressureController` and the real `DimmedPump.cpp`, against the pump and pucks of shots 567–570 and 572 / 573. The display side ran in the simulator (`pio run -e display-sim`; its mock controller knows the cap): profile save and reload, the editor field, the command, `tf` / `pp` in the live status and in the shot file. None of this is the machine: the check that counts is the meter board's log of a real shot (above).
 
+## Screen rotation (maxa4turbo.20)
+
+For a display board that is mounted turned. Web UI: Settings → General → Display Settings → **Screen Rotation**:
+
+| Option | Board turned clockwise by | Stored (`screenRotation`, NVS `scr_rot`) |
+|---|---|---|
+| As built (USB port on the left) | 0° | 0 |
+| USB port at the bottom | 270° (90° counter-clockwise) | 3 |
+| USB port on the right | 180° | 2 |
+| USB port on top | 90° | 1 |
+
+The port positions are those of the Waveshare ESP32-S3-Touch-AMOLED-1.75: with stock GaggiMate its picture is upright with the USB-C plug at 9 o'clock (the video of this machine of Nov 24 2026 shows it; the maker's product picture has the port on the other side of the picture and is not what the board does). It takes effect with the next frame after *Save*, without a restart, and the start screen of the next boot is already turned. Default 0: a display flashed with this build shows the same picture as before until the option is changed.
+
+**How.** The CO5300 panel can mirror its picture but not turn it a quarter (the display library says so in `Arduino_CO5300::setRotation`), so the frame is turned in software. LVGL and all screens stay as they are and keep drawing an upright 466 × 466 frame. `Amoled_DisplayPanel::pushColors()` sends that frame to the panel in panel order: same full-frame window, same number of pixels as without rotation, built 16 rows at a time in internal RAM (14.9 KB, fewer rows if that is not free) and sent strip after strip; each strip continues the memory write where the last one stopped. Touch points are turned back with the same mapping (`screen_rotation::touchToLogical`). The maths is in `src/display/drivers/common/ScreenRotation.h` with no Arduino or LVGL in it.
+
+LVGL runs this panel in direct mode and calls the flush once per changed area, each time with the whole frame. With rotation on, the frame goes to the panel once per refresh, at the last of those calls (`Display::pushesOncePerRefresh()`), when every area is drawn into it. With rotation off (option 0) the flush is what it was.
+
+Round AMOLED displays only (`AmoledDisplayDriver`); the other panel drivers ignore the setting.
+
+**Checked on the host**, not on a board: `pio test -e native -f test_screen_rotation` (9 tests). They model the mount instead of repeating the formulas: a board turned one quarter clockwise shows panel pixel (px, py) at (n − 1 − py, px); for every option and every one of the 217,156 pixels the viewer has to see the upright frame, each pixel exactly once, and a finger on a point has to come back as that point. Web UI field, settings API and saving ran in the simulator (`pio run -e display-sim`: option chosen on the Settings page, *Save Settings*, read back from `/api/settings`, still there after a restart); its SDL panel does not turn. A standby-screen frame captured from the simulator was put through the board's strip code for each option and compared with the same frame turned by an image library: identical.
+
+**Not checked: the picture on the panel.** The first look at the real display is the test. If the picture is cut, shifted or mixed up with an option other than *As built*, set it back to *As built* (the web UI does not depend on the screen) and report what it shows.
+
 ## Not in this version (deliberately)
 
 - **Alba on the meter board** (VL53L0X tank distance, PCA9634 lights, chime). The J4 controller build already forwards `$T` and `$L`; the meter side needs an I²C master + the bench check of the Alba's bus voltage from the plan. Until then: use the J5 build and leave the Alba on J4.
@@ -324,6 +347,7 @@ It is the flow loop of a flow phase with the same `kp`, `ki`, *dead zone %* (and
 
 ## Changes
 
+- **maxa4turbo.20** (Dec 6 2026, display only): **screen rotation** for a display board that is mounted turned: Settings → General → Display Settings → *Screen Rotation* (As built with the USB port on the left / USB port at the bottom / on the right / on top). Picture and touch turn together, without a restart; default *As built*, so nothing changes until it is set. The frame is turned in software on its way to the panel (the CO5300 cannot turn a quarter), LVGL and the screens are untouched. Round AMOLED displays only. The Pro stays on maxa4turbo.19, protocol unchanged. See *Screen rotation*.
 - **maxa4turbo.19** (Nov 28 2026, controller only): the flow cap of maxa4turbo.18 never took effect on this machine (shots 572 / 573 ran 2.7–3.7 ml/s against `maxFlow` 2 with the pump on the plain ramp). The Pro dropped the cap whenever the pump driver's mains output is in on / off mode, and the CAN drive (and the adapter) always run it in that mode. Check removed; nothing else in the pump code changes (maxa4turbo.17 and .19 give the same power and pressure in every cycle of flow, pressure and uncapped power phases, now compared in the machine's mode). The display stays on maxa4turbo.18. To see the cap on a shot: *Save shot logs to flash* on the flow meter page, then `target_ml_s`, `ctrl_ml_s` and `pro_flags` bit 32 in the log. See *Flow cap on power phases*.
 - **maxa4turbo.18** (Nov 28 2026, Pro and display): **flow cap on power phases**. A power phase of a profile takes an optional `"maxFlow"` (ml/s; web UI: *Maximum Flow (0 = No Limit)* next to *Pump Power*). The pump follows the power ramp until the meter reads more than the cap; then the measured-flow loop holds the cap (power = the lower of the ramp and the loop), and hands back to the ramp when the flow has dropped under it. No step in either direction, nothing winds up, meter flow only. While the cap holds, the shot history and the live view show it as target flow (`tf`); pump power (`pp`) is logged as before. `0` or missing = no cap, same behaviour as maxa4turbo.17; flow and pressure phases unchanged. Protocol stays at version 16 (`SensorData.flow_cap`, field 50); flash the Pro and the display, the cap needs both. Meter and scale boards unchanged. See *Flow cap on power phases*.
 - **maxa4turbo.17** (Nov 26 2026, controller only): fixes the reboot loop of maxa4turbo.16 (display stuck at *Waiting for controller*; `Stack canary watchpoint triggered (btController)` on the Pro's console right after every connect). NimBLE's host task ran out of its 4,096-byte stack while it acknowledged the display's first frame: `Endpoint::sendAck()` held a whole `Frame` as a local, and maxa4turbo.16 had made the `Frame` 72 bytes larger (708 → 780). `sendAck()` now writes its one field directly (same bytes on the link), and the host task has 8,192 bytes. New console line `Bluetooth stacks, most used so far: …` and the same figures in the `S` status. Pump drive and protocol unchanged; the display stays on maxa4turbo.16. See *Bluetooth host task stack*.

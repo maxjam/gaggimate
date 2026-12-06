@@ -660,6 +660,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setPumpMaxErpm(request->arg("pumpMaxErpm").toInt());
             if (request->hasArg("themeMode"))
                 settings->setThemeMode(request->arg("themeMode").toInt());
+            if (request->hasArg("screenRotation"))
+                settings->setScreenRotation(request->arg("screenRotation").toInt());
             if (request->hasArg("statusDisplayMode"))
                 settings->setStatusDisplayMode(request->arg("statusDisplayMode").toInt());
             if (request->hasArg("albaRefillInterlock"))
@@ -843,6 +845,7 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["pumpSpeedControl"] = settings.isPumpSpeedControl();
     doc["pumpMaxErpm"] = settings.getPumpMaxErpm();
     doc["themeMode"] = settings.getThemeMode();
+    doc["screenRotation"] = settings.getScreenRotation();
     doc["statusDisplayMode"] = settings.getStatusDisplayMode();
     doc["albaRefillInterlock"] = settings.getAlbaRefillInterlock();
     doc["sunriseIdle"] = settings.getSunriseIdle();
