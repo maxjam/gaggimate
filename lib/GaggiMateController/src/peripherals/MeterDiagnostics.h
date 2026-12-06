@@ -1,7 +1,11 @@
 // Pump diagnostics the controller sends to the flow-meter board (fork, since meterlink.4).
 //
 //   $D,<pump_pct>,<bar>,<mode>,<target_bar>,<target_ml_s>,<ctrl_bar>,<ctrl_ml_s>,<model_ml_s>,<i_pct>,<flags>,
-//      <heater_pct>,<boiler_c>*XX          (the last two since meterlink.6; older meter boards read the first ten)
+//      <heater_pct>,<boiler_c>,<setpoint_c>*XX
+//          heater_pct and boiler_c since meterlink.6, setpoint_c since maxa4turbo.21; a meter board reads the fields
+//          it knows (the first ten, twelve or thirteen).
+//          setpoint_c is the brew heater's setpoint. The display sets it to 0 in standby and nowhere else, so 0 tells
+//          the meter board that GaggiMate is in standby (its screen sleeps then, and wakes when GaggiMate does).
 //
 // 10 lines per second. The meter board writes the fields as extra columns of its shot log, next to the flow it
 // measures itself, so one file holds pump power, pressure and flow on one time base (pump calibration, loop
@@ -38,13 +42,14 @@ struct MeterDiagnostics {
     uint8_t flags = 0;
     float heaterPct = 0.0f;  // brew heater output, 0..100 % (since meterlink.6)
     float boilerC = 0.0f;    // brew boiler sensor, deg C as measured (GaggiMate shows it minus its temperature offset)
+    float setpointC = 0.0f;  // brew heater setpoint, deg C; 0 = heater off: GaggiMate in standby (since maxa4turbo.21)
 
     // Payload without '$' and checksum; returns its length, 0 if it does not fit.
     size_t format(char *out, size_t size) const {
-        const int n = snprintf(out, size, "D,%.1f,%.2f,%u,%.1f,%.2f,%.2f,%.2f,%.2f,%.1f,%u,%.1f,%.1f", clean(pumpPct),
+        const int n = snprintf(out, size, "D,%.1f,%.2f,%u,%.1f,%.2f,%.2f,%.2f,%.2f,%.1f,%u,%.1f,%.1f,%.1f", clean(pumpPct),
                                clean(pressure), static_cast<unsigned>(mode), clean(targetBar), clean(targetFlow), clean(ctrlBar),
                                clean(ctrlFlow), clean(modelFlow), clean(iPct), static_cast<unsigned>(flags), clean(heaterPct),
-                               clean(boilerC));
+                               clean(boilerC), clean(setpointC));
         return (n > 0 && static_cast<size_t>(n) < size) ? static_cast<size_t>(n) : 0;
     }
 

@@ -617,6 +617,8 @@ void GaggiMateController::setupMeterLink() {
         static_cast<DimmedPump *>(pump.get())->fillDiagnostics(d);
         d.heaterPct = heater != nullptr ? heater->getDutyCycle() : 0.0f;
         d.boilerC = brewTemperature != nullptr ? brewTemperature->read() : 0.0f;
+        // fork (maxa4turbo.21): 0 while the display is in standby (and whenever the heater is off), see MeterDiagnostics.h
+        d.setpointC = heater != nullptr ? heater->getSetpoint() : 0.0f;
         return true;
     });
     ESP_LOGI(LOG_TAG, "Meter link configured on %s (RX gpio%u, TX gpio%u), Alba over link: %d", port, rxPin, txPin,

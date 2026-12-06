@@ -217,16 +217,17 @@ void test_diagnostics_line_round_trip() {
     d.flags = MeterDiagnostics::VALVE_OPEN;
     d.heaterPct = 64.3f;
     d.boilerC = 108.2f;
+    d.setpointC = 93.0f; // maxa4turbo.21
     char payload[MAX_LINE];
     TEST_ASSERT_TRUE(d.format(payload, sizeof(payload)) > 0);
-    TEST_ASSERT_EQUAL_STRING("D,37.5,8.93,1,9.0,0.00,8.71,0.00,1.23,-4.2,1,64.3,108.2", payload);
+    TEST_ASSERT_EQUAL_STRING("D,37.5,8.93,1,9.0,0.00,8.71,0.00,1.23,-4.2,1,64.3,108.2,93.0", payload);
     char out[MAX_LINE + 8];
     TEST_ASSERT_TRUE(frame(payload, out, sizeof(out)) > 0);
     LineReader r;
     Message m;
     TEST_ASSERT_TRUE(feedAll(r, out, m));
     TEST_ASSERT_EQUAL_STRING("D", m.type);
-    TEST_ASSERT_EQUAL_UINT(12, m.count);
+    TEST_ASSERT_EQUAL_UINT(13, m.count);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 37.5f, m.f(0));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 8.93f, m.f(1));
     TEST_ASSERT_EQUAL_INT(1, m.i(2));
@@ -234,6 +235,24 @@ void test_diagnostics_line_round_trip() {
     TEST_ASSERT_EQUAL_INT(1, m.i(9));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 64.3f, m.f(10));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 108.2f, m.f(11));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 93.0f, m.f(12));
+}
+
+// maxa4turbo.21: standby is the heater setpoint 0 at the end of the line, as the meter board reads it.
+void test_diagnostics_line_standby_setpoint() {
+    MeterDiagnostics d; // everything off, as in standby
+    d.heaterPct = 39.8f; // the heater's last duty stays in this field while it is off: not a standby sign
+    d.boilerC = 41.5f;
+    char payload[MAX_LINE];
+    TEST_ASSERT_TRUE(d.format(payload, sizeof(payload)) > 0);
+    TEST_ASSERT_EQUAL_STRING("D,0.0,0.00,0,0.0,0.00,0.00,0.00,0.00,0.0,0,39.8,41.5,0.0", payload);
+    char out[MAX_LINE + 8];
+    TEST_ASSERT_TRUE(frame(payload, out, sizeof(out)) > 0);
+    LineReader r;
+    Message m;
+    TEST_ASSERT_TRUE(feedAll(r, out, m));
+    TEST_ASSERT_EQUAL_UINT(13, m.count);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, m.f(12));
 }
 
 // Worst-case values (and NaN/inf from a broken sensor) still make a line that fits and parses.
@@ -251,6 +270,7 @@ void test_diagnostics_line_worst_case() {
     d.flags = 15;
     d.heaterPct = -1e9f;
     d.boilerC = NAN;
+    d.setpointC = -1e9f;
     char payload[MAX_LINE];
     const size_t n = d.format(payload, sizeof(payload));
     TEST_ASSERT_TRUE(n > 0);
@@ -262,7 +282,8 @@ void test_diagnostics_line_worst_case() {
     LineReader r;
     Message m;
     TEST_ASSERT_TRUE(feedAll(r, out, m));
-    TEST_ASSERT_EQUAL_UINT(12, m.count);
+    TEST_ASSERT_EQUAL_UINT(13, m.count);
+    TEST_ASSERT_TRUE(strlen(out) - 2 <= 95); // the meter board's receive buffer holds 95 characters
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, m.f(0, -1.0f));
     TEST_ASSERT_FLOAT_WITHIN(1e-2f, -9999.0f, m.f(1));
 }
@@ -290,5 +311,6 @@ int main(int, char **) {
     RUN_TEST(test_long_type_rejected);
     RUN_TEST(test_diagnostics_line_round_trip);
     RUN_TEST(test_diagnostics_line_worst_case);
+    RUN_TEST(test_diagnostics_line_standby_setpoint);
     return UNITY_END();
 }

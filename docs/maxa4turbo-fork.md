@@ -105,7 +105,7 @@ Pro → meter board:
 | `$B,<0|1>` | brew valve open/closed |
 | `$L,<ch>,<brightness>` | LED command from the display (J4 build only; the meter counts them and ignores them) |
 | `$H,<uptime_s>` | 1 Hz heartbeat, so the meter page can show "Pro connected" |
-| `$D,<pump_%>,<bar>,<mode>,<target_bar>,<target_ml_s>,<ctrl_bar>,<ctrl_ml_s>,<model_ml_s>,<i_%>,<flags>,<heater_%>,<boiler_c>` | 10 Hz, pump diagnostics (meterlink.4+; the last two since meterlink.6, meter v1.7.3 reads the first ten), see below |
+| `$D,<pump_%>,<bar>,<mode>,<target_bar>,<target_ml_s>,<ctrl_bar>,<ctrl_ml_s>,<model_ml_s>,<i_%>,<flags>,<heater_%>,<boiler_c>,<setpoint_c>` | 10 Hz, pump diagnostics (meterlink.4+; `heater_%` and `boiler_c` since meterlink.6; `setpoint_c` since maxa4turbo.21: the brew heater's setpoint, 0 = GaggiMate in standby; a meter board reads the fields it knows), see below |
 
 ## Shot logs on the meter (v1.7.4, v1.7.5)
 
@@ -338,6 +338,24 @@ Round AMOLED displays only (`AmoledDisplayDriver`); the other panel drivers igno
 
 **Not checked: the picture on the panel.** The first look at the real display is the test. If the picture is cut, shifted or mixed up with an option other than *As built*, set it back to *As built* (the web UI does not depend on the screen) and report what it shows.
 
+## Standby reaches the meter board (maxa4turbo.21)
+
+The flow-meter board's screen dims after 5 minutes without activity and came back on whenever something moved the scale
+by a gram, also while GaggiMate was in standby. The board could not know about standby: nothing on either link said
+so, and the `heater_pct` field of `$D` is no sign of it (with the heater off the Pro leaves its last duty in that
+field: 39.8 % was read on the machine hours into standby).
+
+The Pro now adds the brew heater's setpoint as a 13th field of `$D` (`setpoint_c`). The display sets that setpoint to 0
+in standby and in no other mode (`Controller::getTargetTemp()`), and the Pro clears it when the display is gone, so
+`setpoint_c` 0 means "GaggiMate is in standby". Meter firmware v2.0.12 reads it: in standby its screen goes to sleep and
+stays asleep (weight, flow and tare no longer wake it; the BOOT button and a setting changed on its web page still
+do), and it comes on the moment GaggiMate leaves standby. A meter board on older firmware reads the first twelve
+fields and ignores the new one; a Pro on older firmware sends twelve and the meter board behaves as before.
+
+Nothing else in the controller changes: the same pump, heater and link code, one more number in a line that is sent
+10 times per second. `test_line_protocol` covers the line (round trip, worst-case length against the meter board's
+95-character receive buffer, the standby line).
+
 ## Not in this version (deliberately)
 
 - **Alba on the meter board** (VL53L0X tank distance, PCA9634 lights, chime). The J4 controller build already forwards `$T` and `$L`; the meter side needs an I²C master + the bench check of the Alba's bus voltage from the plan. Until then: use the J5 build and leave the Alba on J4.
@@ -347,6 +365,7 @@ Round AMOLED displays only (`AmoledDisplayDriver`); the other panel drivers igno
 
 ## Changes
 
+- **maxa4turbo.21** (Dec 6 2026, controller only): the Pro tells the flow-meter board when GaggiMate is in standby, as a 13th field of `$D` (the brew heater's setpoint, 0 in standby). Meter firmware v2.0.12 keeps its screen asleep then and wakes it when GaggiMate wakes. Nothing else changes; the display stays on maxa4turbo.20, protocol unchanged. See *Standby reaches the meter board*.
 - **maxa4turbo.20** (Dec 6 2026, display only): **screen rotation** for a display board that is mounted turned: Settings → General → Display Settings → *Screen Rotation* (As built with the USB port on the left / USB port at the bottom / on the right / on top). Picture and touch turn together, without a restart; default *As built*, so nothing changes until it is set. The frame is turned in software on its way to the panel (the CO5300 cannot turn a quarter), LVGL and the screens are untouched. Round AMOLED displays only. The Pro stays on maxa4turbo.19, protocol unchanged. See *Screen rotation*.
 - **maxa4turbo.19** (Nov 28 2026, controller only): the flow cap of maxa4turbo.18 never took effect on this machine (shots 572 / 573 ran 2.7–3.7 ml/s against `maxFlow` 2 with the pump on the plain ramp). The Pro dropped the cap whenever the pump driver's mains output is in on / off mode, and the CAN drive (and the adapter) always run it in that mode. Check removed; nothing else in the pump code changes (maxa4turbo.17 and .19 give the same power and pressure in every cycle of flow, pressure and uncapped power phases, now compared in the machine's mode). The display stays on maxa4turbo.18. To see the cap on a shot: *Save shot logs to flash* on the flow meter page, then `target_ml_s`, `ctrl_ml_s` and `pro_flags` bit 32 in the log. See *Flow cap on power phases*.
 - **maxa4turbo.18** (Nov 28 2026, Pro and display): **flow cap on power phases**. A power phase of a profile takes an optional `"maxFlow"` (ml/s; web UI: *Maximum Flow (0 = No Limit)* next to *Pump Power*). The pump follows the power ramp until the meter reads more than the cap; then the measured-flow loop holds the cap (power = the lower of the ramp and the loop), and hands back to the ramp when the flow has dropped under it. No step in either direction, nothing winds up, meter flow only. While the cap holds, the shot history and the live view show it as target flow (`tf`); pump power (`pp`) is logged as before. `0` or missing = no cap, same behaviour as maxa4turbo.17; flow and pressure phases unchanged. Protocol stays at version 16 (`SensorData.flow_cap`, field 50); flash the Pro and the display, the cap needs both. Meter and scale boards unchanged. See *Flow cap on power phases*.
