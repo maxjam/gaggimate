@@ -252,7 +252,10 @@ void Amoled_DisplayPanel::pushColors(uint16_t x, uint16_t y, uint16_t width, uin
 }
 
 // fork (maxa4turbo.20): RAM for one strip of the turned frame. Internal RAM on purpose (the frame it is built from
-// is in PSRAM and goes through the cache); 16 rows are 14.9 KB, fewer rows if that much is not free.
+// is in PSRAM and goes through the cache).
+// maxa4turbo.23: 2 rows (1.9 KB) instead of 16 (14.9 KB). The bus sends at most 1024 pixels at once anyway, so a strip of
+// 2 rows (932 pixels) costs the same number of transfers per frame, and 13 KB of internal RAM go back to Wi-Fi and the
+// web server, which had about 28 KB left with the 16-row strip.
 bool Amoled_DisplayPanel::ensureRotationStrip() {
     if (_rotStrip) {
         return true;
@@ -260,7 +263,7 @@ bool Amoled_DisplayPanel::ensureRotationStrip() {
     if (_rotStripFailed) {
         return false;
     }
-    for (const int16_t rows : {16, 8, 4, 2}) {
+    for (const int16_t rows : {2, 1}) {
         const size_t bytes = static_cast<size_t>(rows) * hwConfig.lcd_width * sizeof(uint16_t);
         auto *strip = static_cast<uint16_t *>(heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         if (strip) {

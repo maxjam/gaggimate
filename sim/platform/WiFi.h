@@ -155,6 +155,7 @@ class WiFiClass {
     int16_t scanComplete() { return static_cast<int16_t>(_scan.size()); }
     void scanDelete() { _scan.clear(); }
     String SSID(uint8_t i) { return i < _scan.size() ? String(_scan[i].ssid) : String(); }
+    int32_t RSSI() { return -50; }
     int32_t RSSI(uint8_t i) { return i < _scan.size() ? _scan[i].rssi : 0; }
     wifi_auth_mode_t encryptionType(uint8_t i) { return i < _scan.size() ? _scan[i].auth : WIFI_AUTH_OPEN; }
     int32_t channel(uint8_t i) { return i < _scan.size() ? _scan[i].channel : 0; }

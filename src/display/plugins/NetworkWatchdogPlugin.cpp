@@ -8,6 +8,17 @@
 
 static constexpr char LOG_TAG[] = "NetWatchdog";
 
+// fork (maxa4turbo.23): the numbers that can say why a send failed, at a log level that is printed (logStats below is
+// verbose only). Errno 12 from the probe is "no memory" for the frame on its way to the radio.
+static void logWhy(const char *when) {
+    ESP_LOGW(LOG_TAG, "[%s] internal RAM free=%u largest=%u lowest=%u | PSRAM free=%u | signal=%d dBm | tx=%.1f dBm", when,
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), static_cast<int>(WiFi.RSSI()),
+             WiFi.getTxPower() / 4.0f);
+}
+
 void NetworkWatchdogPlugin::setup(Controller *c, PluginManager *pluginManager) {
     this->controller = c;
     pluginManager->on("controller:wifi:connect", [this](Event const &) {
@@ -19,6 +30,7 @@ void NetworkWatchdogPlugin::setup(Controller *c, PluginManager *pluginManager) {
         _lastStats = now;
         _stage = 0;
         ESP_LOGI(LOG_TAG, "Watchdog started (wifi connected)");
+        logWhy("wifi connected");
     });
     pluginManager->on("controller:wifi:disconnect", [this](Event const &) {
         ESP_LOGI(LOG_TAG, "Watchdog stopped (wifi disconnected)");
@@ -69,6 +81,7 @@ void NetworkWatchdogPlugin::recover(unsigned long now, unsigned long deadForMs) 
     if (_stage < 1) {
         _stage = 1;
         logStats("egress-dead");
+        logWhy("no egress");
         ESP_LOGE(LOG_TAG, "No network egress for %lus while WiFi up -> WiFi reconnect", deadForMs / 1000);
         const wifi_mode_t mode = WiFi.getMode();
         if (mode == WIFI_MODE_STA) // the APSTA station only scans for the setup wizard
@@ -117,12 +130,19 @@ void NetworkWatchdogPlugin::loop() {
 
     if (now - _lastProbe >= PROBE_PERIOD) {
         _lastProbe = now;
+        static bool failing = false; // fork (maxa4turbo.23): the numbers at the first failed send, and when it works again
         if (probeEgress()) {
             if (_stage != 0)
                 ESP_LOGW(LOG_TAG, "Network egress recovered");
+            if (failing)
+                logWhy("send works again");
+            failing = false;
             _lastAlive = now;
             _stage = 0;
             _rebootHeld = false;
+        } else if (!failing) {
+            failing = true;
+            logWhy("first failed send");
         }
     }
 
