@@ -119,6 +119,7 @@ class WiFiClass {
     void setScanMethod(wifi_scan_method_t) {}
     void setSortMethod(wifi_sort_method_t) {}
     void setTxPower(wifi_power_t p) { txPower_ = p; }
+    void useStaticBuffers(bool) {}
     wifi_power_t getTxPower() const { return txPower_; }
     wifi_power_t txPower_ = WIFI_POWER_19_5dBm;
     wl_status_t status() { return _status; }

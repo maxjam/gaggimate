@@ -36,6 +36,7 @@
 #include <display/plugins/mDNSPlugin.h>
 #endif
 #include <display/util/PsramAllocator.h>
+#include <display/util/PsramWsBuffer.h> // GM_MALLOC_INTERNAL_BELOW
 #if defined(GAGGIMATE_HEADLESS)
 #include <display/drivers/HeadlessDriver.h>
 #elif defined(GAGGIMATE_SIM)
@@ -508,6 +509,14 @@ void Controller::onIncompatibleController(const String &infoJson) {
 }
 
 void Controller::setupWifi() {
+    // fork (maxa4turbo.24), internal RAM. (1) The Wi-Fi driver gets its send and receive buffers once, here (8 + 8 of
+    // 1.6 KB), instead of up to 32 send buffers taken from internal RAM whenever frames queue up, which is
+    // arduino-esp32's default and what ESP-IDF advises against on a board with PSRAM. (2) malloc() keeps internal RAM
+    // for requests below GM_MALLOC_INTERNAL_BELOW; see PsramWsBuffer.h. The network watchdog's "internal RAM free="
+    // lines show the result: about 19 KB less free right after start, and no drop when the web UI loads.
+    WiFi.useStaticBuffers(true);
+    heap_caps_malloc_extmem_enable(GM_MALLOC_INTERNAL_BELOW);
+    ESP_LOGI(LOG_TAG, "Wi-Fi buffers fixed at start; malloc() below %d bytes from internal RAM (maxa4turbo.24)", GM_MALLOC_INTERNAL_BELOW);
     // Generate and persist a WPA2 AP password on first start
     if (settings.getWifiApPassword().isEmpty()) {
         settings.setWifiApPassword(generateShortID(DEFAULT_WIFI_AP_PASSWORD_LENGTH));

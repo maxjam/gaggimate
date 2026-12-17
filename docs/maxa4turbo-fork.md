@@ -381,7 +381,27 @@ of it.
   and transmit power: when Wi-Fi connects, at the first failed send, when sends work again, and when it declares
   "no egress".
 
-That the stalls are a shortage of internal RAM is not measured yet: the new lines measure it.
+**Measured with maxa4turbo.23 (Dec 16 2026):** internal RAM 53.8 KB free when Wi-Fi connects (largest piece 45 KB).
+The shot-history index (86 KB) was requested three times within 2 s; 1.2 s after the first request the first send
+failed with internal RAM at 11.1 KB free, largest piece 4.6 KB; when the watchdog gave up 12 s later it was 11.3 KB free,
+largest piece 1.5 KB, lowest 4.9 KB. After the reconnect 52 KB were free again. Second time: 3 WebSocket clients and the
+index twice, first failed send at 10.0 KB free, largest piece 3.1 KB, lowest 2.5 KB. Signal -44 dBm and 19.5 dBm
+throughout. So the stalls are internal RAM running out while a large response is on its way, not the radio.
+
+Where it goes: every frame waiting to be sent exists twice in internal RAM. lwIP keeps each TCP segment (about 1.5 KB,
+below the 4 KB under which malloc() uses internal RAM) until it is acknowledged, up to 5.76 KB per connection; and
+arduino-esp32 starts the Wi-Fi driver with *dynamic* send buffers, up to 32 of them, each taken from internal RAM when
+a frame is handed over. ESP-IDF's own advice for boards with PSRAM is static send buffers.
+
+**maxa4turbo.24** (both in `Controller::setupWifi()`):
+- `WiFi.useStaticBuffers(true)`: the driver's buffers (8 send, 8 receive, 1.6 KB each) are made once at start. Costs
+  about 19 KB of internal RAM for good, and the driver takes no more after that.
+- `heap_caps_malloc_extmem_enable(1024)` (`GM_MALLOC_INTERNAL_BELOW`): malloc() uses internal RAM only below 1 KB, so
+  the waiting TCP segments go to PSRAM. Upstream's WebSocket buffers already do this with a limit of 64 for the moment of
+  their allocation (`PsramWsBuffer.h`); that helper now returns to the fork's limit instead of 4096.
+
+Expected in the watchdog's lines: about 34 KB free at `[wifi connected]`, and no `[first failed send]` when the web UI
+loads. Not yet run on the display.
 
 ## Not in this version (deliberately)
 
@@ -392,6 +412,7 @@ That the stalls are a shortage of internal RAM is not measured yet: the new line
 
 ## Changes
 
+- **maxa4turbo.24** (Dec 16 2026, display only): the web UI stalls were internal RAM running out while a large response was sent (measured with .23). The Wi-Fi driver gets fixed buffers at start and malloc() uses internal RAM only below 1 KB. The Pro stays on maxa4turbo.21, protocol unchanged. See *Web UI stalls*.
 - **maxa4turbo.23** (Dec 16 2026, display only): the screen-rotation strip takes 1.9 KB of internal RAM instead of 14.9 KB; the network watchdog prints RAM, signal and transmit power when a send fails; transmit power back at 19.5 dBm. The Pro stays on maxa4turbo.21, protocol unchanged. See *Web UI stalls*.
 - **maxa4turbo.22** (Dec 16 2026, display only): Wi-Fi transmit power 8.5 dBm instead of 19.5 dBm, as a test. No change on the display; taken back in .23.
 - **maxa4turbo.21** (Dec 6 2026, controller only): the Pro tells the flow-meter board when GaggiMate is in standby, as a 13th field of `$D` (the brew heater's setpoint, 0 in standby). Meter firmware v2.0.12 keeps its screen asleep then and wakes it when GaggiMate wakes. Nothing else changes; the display stays on maxa4turbo.20, protocol unchanged. See *Standby reaches the meter board*.
