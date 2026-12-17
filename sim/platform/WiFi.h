@@ -33,7 +33,7 @@ typedef enum {
 typedef enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3 } wifi_auth_mode_t;
 #define WIFI_SCAN_RUNNING (-1)
 #define WIFI_SCAN_FAILED (-2)
-typedef enum { WIFI_POWER_19_5dBm = 78, WIFI_POWER_15dBm = 60, WIFI_POWER_7dBm = 28, WIFI_POWER_MINUS_1dBm = -4 } wifi_power_t;
+typedef enum { WIFI_POWER_19_5dBm = 78, WIFI_POWER_15dBm = 60, WIFI_POWER_8_5dBm = 34, WIFI_POWER_7dBm = 28, WIFI_POWER_MINUS_1dBm = -4 } wifi_power_t;
 typedef int wifi_err_reason_t;
 
 typedef enum {
@@ -118,7 +118,9 @@ class WiFiClass {
     bool begin(const String &ssid, const String &pass) { return begin(ssid.c_str(), pass.c_str()); }
     void setScanMethod(wifi_scan_method_t) {}
     void setSortMethod(wifi_sort_method_t) {}
-    void setTxPower(wifi_power_t) {}
+    void setTxPower(wifi_power_t p) { txPower_ = p; }
+    wifi_power_t getTxPower() const { return txPower_; }
+    wifi_power_t txPower_ = WIFI_POWER_19_5dBm;
     wl_status_t status() { return _status; }
     IPAddress localIP() { return _ip; }
     bool disconnect(bool = false, bool = false) {
