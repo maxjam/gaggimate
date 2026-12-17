@@ -45,6 +45,14 @@
 #include <display/drivers/AmoledDisplayDriver.h>
 #include <display/drivers/LilyGoDriver.h>
 #include <display/drivers/WaveshareDriver.h>
+
+#endif
+
+// maxa4turbo.22: Wi-Fi transmit power. Upstream uses 19.5 dBm. On this machine the flow-meter board that sits beside the
+// display (same mount, same access point at -45 dBm) was heard by no access point at 20 dBm and joined within 2 s at
+// 8.5 dBm (measured by that board itself, Dec 16 2026), and the display's own larger transfers stalled at 19.5 dBm.
+#ifndef GM_WIFI_TX_POWER
+#define GM_WIFI_TX_POWER WIFI_POWER_8_5dBm
 #endif
 
 const String LOG_TAG = F("Controller");
@@ -552,7 +560,8 @@ void Controller::setupWifi() {
         WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
         WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
         WiFi.begin(settings.getWifiSsid(), settings.getWifiPassword());
-        WiFi.setTxPower(WIFI_POWER_19_5dBm);
+        WiFi.setTxPower(GM_WIFI_TX_POWER);
+        ESP_LOGI(LOG_TAG, "WiFi TX power: %.1f dBm (maxa4turbo.22)", WiFi.getTxPower() / 4.0f);
         for (int attempts = 0; attempts < WIFI_CONNECT_ATTEMPTS; attempts++) {
             if (WiFi.status() == WL_CONNECTED) {
                 break;
@@ -586,7 +595,7 @@ void Controller::setupWifi() {
         WiFi.mode(WIFI_AP_STA);
         WiFi.softAPConfig(WIFI_AP_IP, WIFI_AP_IP, WIFI_SUBNET_MASK);
         WiFi.softAP(WIFI_AP_SSID, secured ? apPassword.c_str() : nullptr);
-        WiFi.setTxPower(WIFI_POWER_19_5dBm);
+        WiFi.setTxPower(GM_WIFI_TX_POWER);
         // Credentials block so headless users can read the AP login from serial.
         ESP_LOGI(LOG_TAG, "========================================");
         ESP_LOGI(LOG_TAG, "  WiFi Access Point started");

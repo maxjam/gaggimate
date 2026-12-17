@@ -356,6 +356,19 @@ Nothing else in the controller changes: the same pump, heater and link code, one
 10 times per second. `test_line_protocol` covers the line (round trip, worst-case length against the meter board's
 95-character receive buffer, the standby line).
 
+## Wi-Fi transmit power (maxa4turbo.22)
+
+Display only. The display's Wi-Fi transmit power is 8.5 dBm instead of upstream's 19.5 dBm, for the station and for the
+setup access point (`GM_WIFI_TX_POWER` in `src/display/core/Controller.cpp`; build with `-DGM_WIFI_TX_POWER=WIFI_POWER_19_5dBm`
+for upstream's value). The serial log says `WiFi TX power: 8.5 dBm (maxa4turbo.22)` at start.
+
+Why: from Dec 14 2026 the web UI's shell loaded but larger transfers stalled (the 86 KB shot-history index stopped
+part-way in 2 of 3 tries; `endPacket(): could not send data: 12`, `Too many messages queued`, the network watchdog
+reconnecting every 15-20 s), while small requests were answered. The flow-meter board in the same mount could not join
+at all; its own test (flow-scale-display-191 v2.0.16) showed that no access point heard it at 20 dBm and that it joined
+within 2 s at 8.5 dBm, the access point being at -45 dBm. The display is the same kind of board in the same place, so
+it gets the same power. That the display's stalls have the same cause is not measured: this build is the test.
+
 ## Not in this version (deliberately)
 
 - **Alba on the meter board** (VL53L0X tank distance, PCA9634 lights, chime). The J4 controller build already forwards `$T` and `$L`; the meter side needs an I²C master + the bench check of the Alba's bus voltage from the plan. Until then: use the J5 build and leave the Alba on J4.
@@ -365,6 +378,7 @@ Nothing else in the controller changes: the same pump, heater and link code, one
 
 ## Changes
 
+- **maxa4turbo.22** (Dec 16 2026, display only): Wi-Fi transmit power 8.5 dBm instead of 19.5 dBm. Nothing else changes; the Pro stays on maxa4turbo.21, protocol unchanged. See *Wi-Fi transmit power*.
 - **maxa4turbo.21** (Dec 6 2026, controller only): the Pro tells the flow-meter board when GaggiMate is in standby, as a 13th field of `$D` (the brew heater's setpoint, 0 in standby). Meter firmware v2.0.12 keeps its screen asleep then and wakes it when GaggiMate wakes. Nothing else changes; the display stays on maxa4turbo.20, protocol unchanged. See *Standby reaches the meter board*.
 - **maxa4turbo.20** (Dec 6 2026, display only): **screen rotation** for a display board that is mounted turned: Settings → General → Display Settings → *Screen Rotation* (As built with the USB port on the left / USB port at the bottom / on the right / on top). Picture and touch turn together, without a restart; default *As built*, so nothing changes until it is set. The frame is turned in software on its way to the panel (the CO5300 cannot turn a quarter), LVGL and the screens are untouched. Round AMOLED displays only. The Pro stays on maxa4turbo.19, protocol unchanged. See *Screen rotation*.
 - **maxa4turbo.19** (Nov 28 2026, controller only): the flow cap of maxa4turbo.18 never took effect on this machine (shots 572 / 573 ran 2.7–3.7 ml/s against `maxFlow` 2 with the pump on the plain ramp). The Pro dropped the cap whenever the pump driver's mains output is in on / off mode, and the CAN drive (and the adapter) always run it in that mode. Check removed; nothing else in the pump code changes (maxa4turbo.17 and .19 give the same power and pressure in every cycle of flow, pressure and uncapped power phases, now compared in the machine's mode). The display stays on maxa4turbo.18. To see the cap on a shot: *Save shot logs to flash* on the flow meter page, then `target_ml_s`, `ctrl_ml_s` and `pro_flags` bit 32 in the log. See *Flow cap on power phases*.
