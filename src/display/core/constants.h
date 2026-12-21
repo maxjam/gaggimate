@@ -49,6 +49,8 @@ constexpr int MODE_GRIND = 4;
 constexpr int ALT_RELAY_NONE = 0;
 constexpr int ALT_RELAY_GRIND = 1;
 constexpr int ALT_RELAY_STEAM_BOILER = 2;
+// Fork (maxa4turbo.26): SSR2 switches a release valve on the pump-to-boiler line whose outlet goes to the drip tray.
+constexpr int ALT_RELAY_PRESSURE_RELEASE = 3;
 
 constexpr int WIFI_CONNECT_TIMEOUT_MS = 30000;
 constexpr int DEFAULT_WIFI_AP_TIMEOUT_MS = 600000;

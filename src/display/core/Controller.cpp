@@ -1318,8 +1318,13 @@ void Controller::updateControl() {
         }
     }
     // Fork (meterlink.8): with nothing running, vent the trapped circuit pressure with a short pulse of the brew valve.
+    // maxa4turbo.26: with SSR2 set to "Pressure release valve", the pulse goes to that valve (pump side, outlet to the
+    // drip tray) and the brew valve stays shut, so nothing comes out of the group.
     if (!handled && !active && pressureReleaseOpen(active)) {
-        relay.open = true;
+        if (settings.getAltRelayFunction() == ALT_RELAY_PRESSURE_RELEASE)
+            altRelayActive = true;
+        else
+            relay.open = true;
     }
 
     if (full || pump != lastPump)
@@ -2061,7 +2066,9 @@ bool Controller::pressureReleaseOpen(bool processActive) {
     if (pressure <= settings.getPressureReleaseBar())
         return false;
     pressureReleasePulseStart = now;
-    ESP_LOGI("Controller", "Pressure release: %.1f bar idle, brew valve open for %d ms", pressure, settings.getPressureReleasePulseMs());
+    ESP_LOGI("Controller", "Pressure release: %.1f bar idle, %s open for %d ms", pressure,
+             settings.getAltRelayFunction() == ALT_RELAY_PRESSURE_RELEASE ? "release valve (SSR2)" : "brew valve",
+             settings.getPressureReleasePulseMs());
     return true;
 }
 

@@ -54,11 +54,12 @@
   "altRelayFunction": {
     "label": "Alt relay function",
     "type": "integer",
-    "values": [0, 1],
+    "values": [0, 1, 3],
     "singleBoiler": true,
     "options": {
       "0": "None",
-      "1": "Grind"
+      "1": "Grind",
+      "3": "Pressure release valve"
     }
   },
   "heaterCoordinationEnabled": {

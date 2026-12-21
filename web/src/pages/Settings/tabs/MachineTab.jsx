@@ -447,6 +447,7 @@ export function MachineTab({ formData, onChange, setField, profiles = [] }) {
                       <option value={2} disabled className='text-gray-400'>
                         {t`Steam Boiler (Coming Soon)`}
                       </option>
+                      <option value={3}>Pressure release valve (to drip tray)</option>
                     </select>
                   </SettingsFormField>
                 )}
