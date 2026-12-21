@@ -412,6 +412,7 @@ loads. Not yet run on the display.
 
 ## Changes
 
+- **maxa4turbo.25** (Dec 21 2026, display and controller): upstream nightly of Dec 21 merged (v1.10.0-22, `06c29cd8`; 11 commits since the fork's base of Nov 23): pairing a new controller from the waiting screen (GM-334), display uptime / reset reason / IP addresses in the web UI (#956), reconnect over a weak BLE link (GM-326), smart-dose tare without the process lock (GM-325), a crash fix in interrupt attach, theme cards and font (#1069), two UART-link fixes (#1094, #1098). One conflict, in `DefaultUI.cpp`: the fork's pump-stop label and upstream's waiting-for-controller state are both kept. The fork's own behaviour is unchanged.
 - **maxa4turbo.24** (Dec 16 2026, display only): the web UI stalls were internal RAM running out while a large response was sent (measured with .23). The Wi-Fi driver gets fixed buffers at start and malloc() uses internal RAM only below 1 KB. The Pro stays on maxa4turbo.21, protocol unchanged. See *Web UI stalls*.
 - **maxa4turbo.23** (Dec 16 2026, display only): the screen-rotation strip takes 1.9 KB of internal RAM instead of 14.9 KB; the network watchdog prints RAM, signal and transmit power when a send fails; transmit power back at 19.5 dBm. The Pro stays on maxa4turbo.21, protocol unchanged. See *Web UI stalls*.
 - **maxa4turbo.22** (Dec 16 2026, display only): Wi-Fi transmit power 8.5 dBm instead of 19.5 dBm, as a test. No change on the display; taken back in .23.

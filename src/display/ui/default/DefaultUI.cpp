@@ -831,10 +831,12 @@ void DefaultUI::updateSystemStatus() {
     systemStatus.bluetooth(controller->getClientController()->isConnected());
     systemStatus.wifi(!apActive && WiFi.status() == WL_CONNECTED);
     // Fork (maxa4turbo.15): a pump stop shows on the same label until the machine is woken up.
-    const bool systemError = controller->getSystemState() != SYSTEM_READY;
+    const SystemState state = controller->getSystemState();
+    const bool systemError = state != SYSTEM_READY;
     const bool pumpStop = !systemError && controller->isPumpStopPending();
     const bool error = systemError || pumpStop;
     systemStatus.error(error);
+    systemStatus.waiting_controller(state == SYSTEM_WAITING_CONTROLLER);
     const String errorLabel = systemError ? getErrorMessage() : pumpStop ? controller->getPumpStopMessage() : "";
     if (stringChanged(systemStatus.error_label(), errorLabel.c_str()))
         systemStatus.error_label(errorLabel.c_str());

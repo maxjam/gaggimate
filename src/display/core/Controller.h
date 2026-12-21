@@ -106,6 +106,8 @@ class Controller {
     int getError() const { return error; }
     SystemState getSystemState() const;
     String getSystemStateMessage() const;
+    // Drop the paired controller and pair with the next one found; safe from any task.
+    void forgetController() { forgetControllerRequested = true; }
 
     // Fork (maxa4turbo.15): pumps on a Flipsky dual VESC over CAN. The controller sends the readings four times a
     // second and a pump stop (stall, motor too hot, VESC fault, VESC silent) when it has switched the pumps off.
@@ -315,6 +317,7 @@ class Controller {
     bool lastAlt = false;
     std::atomic<bool> controlStateSent{false};
     std::atomic<bool> stateResendPending{false}; // set from comms threads, serviced in loop()
+    std::atomic<bool> forgetControllerRequested{false}; // set by forgetController(), serviced in loop()
     unsigned long settleResendAt = 0;            // one full re-send once a fresh link has settled (0 = none)
     static const unsigned long STATE_SETTLE_RESEND_MS = 5000;
     void requestStateResend() { stateResendPending = true; }
