@@ -158,6 +158,7 @@ void PressureController::resetFlowLoop() {
     _limBinding = false;
     _cutoffLatched = false;
     _cutoffArmed = false;
+    _startHold = false;
     _flowTargetEff = 0.0f;
     if (_gainsPending && !_capArmed) { // gains that arrived during the phase (meterlink.7)
         _flowGains = _pendingGains;
@@ -242,7 +243,7 @@ float PressureController::rampFlowSetpoint(float target) {
         _flowSetpointRamped = 0.0f;
         return 0.0f;
     }
-    if (!_flowLoopArmed) {
+    if (!_flowLoopArmed || _startHold) { // start hold: the slew begins when the water does (maxa4turbo.27)
         _flowSetpointRamped = std::clamp(_measuredFlow, 0.0f, target);
     }
     if (_flowGains.ramp <= 0.0f) {
@@ -343,10 +344,26 @@ float PressureController::getPumpDutyCycleMeasuredFlow(float target) {
         const bool coldAboveCeiling = running <= 0.0f && pAhead > ceiling + 0.3f;
         _pressReset = coldAboveCeiling ? 0.0f : std::max(0.0f, start + _flowGains.kp * e);
         _flowLoopArmed = true;
+        // Start hold (maxa4turbo.27). A flow phase that starts with the pump off and no pressure in the system
+        // lets the pump power rise only slowly (START_HOLD_RATE) from the start power until the meter shows water
+        // moving. Shot 730: the meter read nothing for 1.75 s after the pump was switched on, the PI saw
+        // "0 of 6 ml/s" all that time and went from 20 to 99 %, and the flow then came in at 10.7 ml/s.
+        // Not with a feedforward (the model's head start is asked for) and not under pressure (a re-arm at
+        // 8 bar must get its power back at once, see test_rearm_under_pressure_recovers).
+        _startHold = _startHoldRate > 0.0f && running <= 0.0f && _flowGains.ff <= 0.0f && _measuredFlow < START_FLOW_SEEN &&
+                     _filteredPressureSensor < START_HOLD_MAX_BAR;
+        _startHoldLevel = start;
+    }
+    if (_startHold) {
+        _startHoldLevel += _startHoldRate * _dt;
+        if (_measuredFlow >= START_FLOW_SEEN || _filteredPressureSensor >= START_HOLD_MAX_BAR)
+            _startHold = false; // water is moving: the PI takes over from the power that is running
     }
     _flowTargetEff = target;
 
-    const float flowOut = ffDuty + _flowGains.kp * e + _flowReset;
+    float flowOut = ffDuty + _flowGains.kp * e + _flowReset;
+    if (_startHold) // the hold sets the power; the reset feedback below keeps the integral on it: nothing winds up
+        flowOut = _startHoldLevel;
     const float pressOut = kpP * (ceiling - pAhead) + _pressReset;
 
     float applied = std::min(flowOut, pressOut);

@@ -49,6 +49,7 @@ struct Rig {
     bool meterValid = true;
     bool meterStuckAtZero = false; // meter keeps sending fresh lines but reads 0 (pulse wire off)
     bool sqrtPuck = false;         // puck flow ~ sqrt(P) instead of linear
+    float startDelay = 0.0f;       // s after t = 0 in which the pump delivers nothing (shot 730: 1.75 s)
     float t = 0.0f;
     float maxPressure = 0.0f;
     float maxFlow = 0.0f;
@@ -63,7 +64,7 @@ struct Rig {
         // plant from the last duty
         const float dutyCmd = controllerOutput / 100.0f;
         dutyEff += (dutyCmd - dutyEff) * (kDt / pumpLag);
-        trueFlow = pumpFlow(dutyEff, pressure);
+        trueFlow = t < startDelay ? 0.0f : pumpFlow(dutyEff, pressure);
         const float puckFlow = sqrtPuck ? puckConductance * 3.0f * std::sqrt(std::max(0.0f, pressure)) : puckConductance * pressure;
         pressure += (trueFlow - puckFlow) / compliance * kDt;
         pressure = std::max(0.0f, pressure);
@@ -728,6 +729,55 @@ void test_cold_start_above_ceiling_waits() {
 }
 
 // Diagnostics getters used by the $D line.
+// Shot 730, Fill Headspace: 6 ml/s asked, pump off before, no flow on the meter for 1.75 s. Max's gains.
+static float fillPeak(float holdRate, float delay, float *powerAtFirstFlow = nullptr, float *settled = nullptr) {
+    Rig rig;
+    FlowLoopGains g;
+    g.kp = 0.025f;
+    g.ki = 0.075f;
+    g.startDuty = 0.20f;
+    g.deadZone = 0.10f;
+    rig.controller.setFlowLoopGains(g);
+    rig.controller.setStartHoldRate(holdRate);
+    rig.puckConductance = 6.0f; // headspace filling: 6 ml/s at 1 bar
+    rig.startDelay = delay;
+    rig.rawFlowSetpoint = 6.0f;
+    rig.rawPressureSetpoint = 2.0f;
+    rig.run(delay);
+    if (powerAtFirstFlow)
+        *powerAtFirstFlow = rig.controllerOutput;
+    rig.run(6.0f);
+    if (settled)
+        *settled = rig.trueFlow;
+    return rig.maxFlow;
+}
+
+void test_start_hold_shot_730() {
+    float pOld = 0, pNew = 0, endNew = 0;
+    const float peakOld = fillPeak(0.0f, 1.75f, &pOld);
+    const float peakNew = fillPeak(0.05f, 1.75f, &pNew, &endNew);
+    printf("shot 730 start: power when the water comes %.0f %% -> %.0f %%, peak flow %.1f -> %.1f ml/s, end %.2f\n", pOld, pNew,
+           peakOld, peakNew, endNew);
+    TEST_ASSERT_TRUE(pOld > 60.0f);              // what the machine did: wound up
+    TEST_ASSERT_TRUE(pNew > 20.0f && pNew < 32.0f); // 20 % + 1.75 s at 5 %/s of the range above the dead zone
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, 6.0f, endNew);
+    TEST_ASSERT_TRUE(peakOld > 9.0f);
+    TEST_ASSERT_TRUE(peakNew < 6.6f);
+}
+
+void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
+    float p4 = 0, p8 = 0;
+    fillPeak(0.05f, 4.0f, &p4);
+    fillPeak(0.05f, 8.0f, &p8);
+    TEST_ASSERT_TRUE(p4 > 35.0f && p8 > p4 + 15.0f);
+}
+
+void test_start_hold_no_delay_same_as_before() { // water at once: the hold ends in the first meter window
+    const float a = fillPeak(0.0f, 0.0f), b = fillPeak(0.05f, 0.0f);
+    printf("no delay: peak %.2f (off) / %.2f (hold)\n", a, b);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, a, b);
+}
+
 void test_diagnostics_getters() {
     Rig rig;
     rig.rawFlowSetpoint = 2.0f;
@@ -753,6 +803,9 @@ void tearDown() {}
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_start_hold_shot_730);
+    RUN_TEST(test_start_hold_keeps_rising);
+    RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);
     RUN_TEST(test_follows_setpoint_change);
     RUN_TEST(test_pressure_ceiling_is_held);

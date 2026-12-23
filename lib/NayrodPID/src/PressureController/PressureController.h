@@ -72,6 +72,10 @@ class PressureController {
     bool isCutoffLatched() const { return _cutoffLatched; }        // hard cutoff tripped; pump off until the loop resets
     float getFlowLoopDuty() const { return _flowDuty; }            // last pump power sent (0..1)
     float getFlowLoopIntegral() const { return _flowReset; }        // flow PI reset state (duty)
+    // Start hold (maxa4turbo.27): how fast the pump power may rise (share of the loop's range per second) while a
+    // flow phase that started with the pump off still waits for the meter's first flow. 0 = off (as up to .26).
+    void setStartHoldRate(float perSecond) { _startHoldRate = perSecond > 0.0f ? perSecond : 0.0f; }
+    bool isStartHoldActive() const { return _startHold; }
     float getPressureLoopIntegral() const { return _pressReset; }   // ceiling PI reset state (duty)
     float getRampedFlowSetpoint() const { return _flowSetpointRamped; }
 
@@ -199,6 +203,11 @@ class PressureController {
     float _flowDuty = 0.0f;      // last applied duty (fraction)
     bool _limBinding = false;    // the ceiling PI is the one in charge
     float _flowTargetEff = 0.0f; // slewed flow target (ml/s)
+    static constexpr float START_FLOW_SEEN = 0.3f; // ml/s on the meter that counts as "water is moving"
+    static constexpr float START_HOLD_MAX_BAR = 1.0f; // only a start without pressure is held
+    float _startHoldRate = 0.05f; // 5 % of the range per second: 20 -> 29 % in shot 730's 1.75 s
+    bool _startHold = false;
+    float _startHoldLevel = 0.0f; // loop units
 
     // === Flow cap on power phases (fork, maxa4turbo.18) ===
     bool _capArmed = false;    // a power phase with a cap is running: new gains wait, as in a flow phase
