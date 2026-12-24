@@ -34,7 +34,15 @@ float measuredPumpFlow(float duty, float p) {
             q = y[i - 1] + (y[i] - y[i - 1]) * (duty - x[i - 1]) / (x[i] - x[i - 1]);
             break;
         }
-    return std::max(0.0f, q - 3.2f * (p - 0.5f));
+    // what the pressure takes off, from the ramps of Extraction Start and the 9 bar stretches of the same shots
+    static const float px[] = {0.0f, 0.5f, 2.2f, 2.9f, 4.2f, 5.3f, 9.0f, 15.0f}, py[] = {-1.6f, 0.0f, 5.4f, 7.3f, 9.5f, 10.9f, 14.2f, 19.0f};
+    float loss = py[7];
+    for (int i = 1; i < 8; i++)
+        if (p <= px[i]) {
+            loss = py[i - 1] + (py[i] - py[i - 1]) * (p - px[i - 1]) / (px[i] - px[i - 1]);
+            break;
+        }
+    return std::max(0.0f, q - loss);
 }
 
 struct Rig {
@@ -859,6 +867,90 @@ void test_fill_reaches_target_shot_735() {
     TEST_ASSERT_FLOAT_WITHIN(0.15f, 2.0f, now.endBar);
 }
 
+// Extraction Start (2 -> 9 bar in 5 s, 6 ml/s limit) after Start Saturate, then 9 bar held: shots 730 / 733 / 735 / 738.
+struct RampResult {
+    float minPower = 100.0f, minBar = 99.0f, barAt2s = 0.0f, barAt5s = 0.0f, peakBar = 0.0f, endBar = 0.0f;
+    float exitBar = 0.0f, exitTime = 0.0f, maxFlow = 0.0f; // Extraction Start ends after 10 ml, at 4 ml/s or after 5 s
+};
+static RampResult replayRamp(float tau, float puck, float targetTo = 9.0f, float rampSeconds = 5.0f, float before = 2.0f, bool print = false) {
+    Rig rig;
+    FlowLoopGains g;
+    g.kp = 0.05f;
+    g.ki = 0.15f;
+    g.deadZone = 0.10f;
+    g.knee = 0.25f;
+    rig.controller.setFlowLoopGains(g);
+    rig.controller.setHandoverTau(tau);
+    rig.controller.setGains(0.05f, 3.5f, 0.05f); // Max's BLDC pressure gains and pump model
+    rig.controller.setPumpFlowPolyCoeffs(0.0f, 0.122f, -2.7966f, 26.1908f);
+    rig.controller.setPumpSlipPolyCoeffs(0.0f, -0.122f, 2.7966f, 0.3062f);
+    rig.measuredPump = true;
+    rig.sqrtPuck = true;
+    rig.puckConductance = puck / 3.0f; // ml/s per sqrt(bar)
+    rig.rawFlowSetpoint = 3.0f;
+    rig.rawPressureSetpoint = before;
+    rig.run(12.0f);
+    RampResult r;
+    const float from = before;
+    float volume = 0.0f;
+    rig.rawFlowSetpoint = 6.0f;
+    rig.maxPressure = 0.0f;
+    if (print)
+        printf("tau %.0f puck %.2f, before %.0f%%/%.1f:", tau, puck, rig.controllerOutput, rig.pressure);
+    for (int i = 0; i < 60 * 20; i++) {
+        const float x = rampSeconds > 0.0f ? std::min(1.0f, i / (60.0f * rampSeconds)) : 1.0f;
+        rig.rawPressureSetpoint = from + (targetTo - from) * x;
+        rig.step(PressureController::ControlMode::PRESSURE);
+        volume += rig.trueFlow * Rig::kDt;
+        if (r.exitTime == 0.0f) {
+            r.maxFlow = std::max(r.maxFlow, rig.trueFlow);
+            if (volume >= 10.0f || rig.meterReading >= 4.0f || i >= 60 * 5) {
+                r.exitTime = i / 60.0f;
+                r.exitBar = rig.pressure;
+            }
+        }
+        if (i < 60 * 3) {
+            r.minPower = std::min(r.minPower, rig.controllerOutput);
+            r.minBar = std::min(r.minBar, rig.pressure);
+        }
+        if (i == 60 * 2)
+            r.barAt2s = rig.pressure;
+        if (i == 60 * 5)
+            r.barAt5s = rig.pressure;
+        if (print && i % 15 == 14 && i < 60 * 8)
+            printf(" %.0f/%.1f", rig.controllerOutput, rig.pressure);
+    }
+    r.peakBar = rig.maxPressure;
+    r.endBar = rig.pressure;
+    printf("%stau %.0f puck %.2f to %.0f bar in %.0f s: min power %.0f %%, min %.2f bar, 2 s %.2f, 5 s %.2f, peak %.2f, end %.2f; phase ends at %.1f s with %.2f bar, flow up to %.1f\n",
+           print ? "\n" : "", tau, puck, targetTo, rampSeconds, r.minPower, r.minBar, r.barAt2s, r.barAt5s, r.peakBar, r.endBar, r.exitTime,
+           r.exitBar, r.maxFlow);
+    return r;
+}
+
+void test_pressure_phase_takes_over_running_power() {
+    const RampResult was = replayRamp(0.0f, 0.6f, 9.0f, 5.0f, 2.0f, true), now = replayRamp(3.0f, 0.6f, 9.0f, 5.0f, 2.0f, true);
+    TEST_ASSERT_TRUE(was.minPower < 1.0f); // what the machine did: 0 %, 5.0-5.5 bar when the phase ended
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, 5.3f, was.exitBar);
+    TEST_ASSERT_TRUE(now.minPower > 30.0f);
+    TEST_ASSERT_TRUE(now.minBar > 1.9f);
+    TEST_ASSERT_TRUE(now.barAt2s > was.barAt2s + 0.7f);
+    // Each target is reached at least as well as before, and never overshot by more than 0.3 bar. (The stock loop alone
+    // stays well below its target on an open puck; with the power taken over it gets into the range of its integral.)
+    auto check = [](const RampResult &a, const RampResult &b, float to) {
+        TEST_ASSERT_TRUE(b.peakBar < std::max(a.peakBar, to) + 0.3f);
+        TEST_ASSERT_TRUE(std::fabs(b.endBar - to) < std::fabs(a.endBar - to) + 0.1f);
+    };
+    for (float puck : {0.1f, 0.3f, 0.45f, 0.6f, 0.9f}) // choked to coarse
+        check(replayRamp(0.0f, puck), replayRamp(3.0f, puck), 9.0f);
+    for (float to : {2.0f, 3.0f, 6.0f}) // constant target straight after the flow phase
+        check(replayRamp(0.0f, 0.6f, to, 0.0f), replayRamp(3.0f, 0.6f, to, 0.0f), to);
+    // a flow phase near 9 bar followed by a lower pressure target: the power has to go down as before
+    const RampResult a = replayRamp(0.0f, 0.45f, 5.0f, 0.0f, 9.0f), b = replayRamp(3.0f, 0.45f, 5.0f, 0.0f, 9.0f);
+    check(a, b, 5.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.2f, a.barAt2s, b.barAt2s);
+}
+
 void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
     float p4 = 0, p8 = 0;
     fillPeak(0.05f, 4.0f, &p4);
@@ -900,6 +992,7 @@ int main(int, char **) {
     RUN_TEST(test_start_hold_shot_730);
     RUN_TEST(test_start_hold_after_trapped_pressure);
     RUN_TEST(test_fill_reaches_target_shot_735);
+    RUN_TEST(test_pressure_phase_takes_over_running_power);
     RUN_TEST(test_start_hold_keeps_rising);
     RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);

@@ -66,6 +66,16 @@ void PressureController::update(ControlMode mode, bool freshPressure, float samp
     if (freshPressure)
         filterSensor(sampleTime);
 
+    // Fork (maxa4turbo.30): a pressure phase that follows a measured-flow phase starts from the pump power that is
+    // running. The pressure loop has no memory of it: its integral is 0 there, so with the pressure near the target it
+    // asked for 0 %, and shots 730 / 733 / 735 / 738 all dropped from 38 to 0 % at Extraction Start and needed about
+    // 1.7 s to get back to the power they had left.
+    if (mode == ControlMode::PRESSURE && _lastControlMode == ControlMode::FLOW && _flowLoopEnabled && _handoverTau > 0.0f)
+        _handoverDuty = std::clamp(*_ctrlOutput * 0.01f, 0.0f, 1.0f);
+    else if (mode != ControlMode::PRESSURE)
+        _handoverDuty = 0.0f;
+    _lastControlMode = mode;
+
     if (mode == ControlMode::FLOW && _flowLoopEnabled) {
         // Fork: flow phases run closed loop on the flow meter. The phase's pressure setpoint is a
         // ceiling, held by a pressure PI that overrides the flow PI (lowest duty wins); both use
@@ -581,6 +591,7 @@ float PressureController::getPumpDutyCycleForPressure() {
         initSetpointFilter();
         _errorIntegral = 0.0f;
         _pressureITerm = 0.0f;
+        _handoverDuty = 0.0f;
         *_ctrlOutput = 0.0f;
         _previousPressure = 0.0f;
         return 0.0f;
@@ -636,6 +647,14 @@ float PressureController::getPumpDutyCycleForPressure() {
 
     _pumpDutyCycle = Ceq / Qa * (-_convergenceGain * error - K * sat_s) - iterm;
     _pressureITerm = -iterm; // diagnostics (fork): what the integral adds to the duty
+    if (_handoverDuty > 0.0f) {
+        // The power taken over fades out while the loop's own terms build up; at once when the pressure is over the target.
+        const float tau = P > *_rawPressureSetpoint + HANDOVER_OVER_BAR ? HANDOVER_FAST_S : _handoverTau;
+        _pumpDutyCycle += _handoverDuty;
+        _handoverDuty -= _handoverDuty * std::min(1.0f, _dt / tau);
+        if (_handoverDuty < 0.002f)
+            _handoverDuty = 0.0f;
+    }
     return std::clamp(_pumpDutyCycle * 100.0f, 0.0f, 100.0f);
 }
 
