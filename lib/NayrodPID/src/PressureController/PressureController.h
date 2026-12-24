@@ -207,6 +207,8 @@ class PressureController {
     static constexpr float START_HOLD_MAX_BAR = 1.0f; // only a start without pressure is held
     float _startHoldRate = 0.05f; // 5 % of the range per second: 20 -> 29 % in shot 730's 1.75 s
     bool _startHold = false;
+    bool _startHoldPending = false; // cold start on trapped pressure: the hold begins once it has vented
+    float _startHoldStart = 0.0f;
     float _startHoldLevel = 0.0f; // loop units
 
     // === Flow cap on power phases (fork, maxa4turbo.18) ===

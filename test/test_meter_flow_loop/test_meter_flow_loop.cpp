@@ -730,8 +730,10 @@ void test_cold_start_above_ceiling_waits() {
 
 // Diagnostics getters used by the $D line.
 // Shot 730, Fill Headspace: 6 ml/s asked, pump off before, no flow on the meter for 1.75 s. Max's gains.
-static float fillPeak(float holdRate, float delay, float *powerAtFirstFlow = nullptr, float *settled = nullptr) {
+static float fillPeak(float holdRate, float delay, float *powerAtFirstFlow = nullptr, float *settled = nullptr,
+                      float trappedBar = 0.0f) {
     Rig rig;
+    rig.pressure = trappedBar; // what the sensor reads when the shot starts, vented through the open valve
     FlowLoopGains g;
     g.kp = 0.025f;
     g.ki = 0.075f;
@@ -763,6 +765,19 @@ void test_start_hold_shot_730() {
     TEST_ASSERT_FLOAT_WITHIN(0.3f, 6.0f, endNew);
     TEST_ASSERT_TRUE(peakOld > 9.0f);
     TEST_ASSERT_TRUE(peakNew < 6.6f);
+}
+
+// Shot 733: the shot starts on trapped pressure. The hold must still come, once the pressure has vented.
+void test_start_hold_after_trapped_pressure() {
+    float pOld = 0, pNew = 0, endNew = 0;
+    const float peakOld = fillPeak(0.0f, 1.0f, &pOld, nullptr, 7.0f);
+    const float peakNew = fillPeak(0.05f, 1.0f, &pNew, &endNew, 7.0f);
+    printf("trapped 7 bar, water after 1.0 s: power %.0f %% -> %.0f %%, peak flow %.1f -> %.1f ml/s, end %.2f\n", pOld, pNew, peakOld,
+           peakNew, endNew);
+    TEST_ASSERT_TRUE(pOld > 33.0f);
+    TEST_ASSERT_TRUE(pNew < 27.0f);
+    TEST_ASSERT_TRUE(peakNew < 6.6f);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, 6.0f, endNew);
 }
 
 void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
@@ -804,6 +819,7 @@ void tearDown() {}
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_start_hold_shot_730);
+    RUN_TEST(test_start_hold_after_trapped_pressure);
     RUN_TEST(test_start_hold_keeps_rising);
     RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);

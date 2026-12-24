@@ -159,6 +159,7 @@ void PressureController::resetFlowLoop() {
     _cutoffLatched = false;
     _cutoffArmed = false;
     _startHold = false;
+    _startHoldPending = false;
     _flowTargetEff = 0.0f;
     if (_gainsPending && !_capArmed) { // gains that arrived during the phase (meterlink.7)
         _flowGains = _pendingGains;
@@ -350,9 +351,24 @@ float PressureController::getPumpDutyCycleMeasuredFlow(float target) {
         // "0 of 6 ml/s" all that time and went from 20 to 99 %, and the flow then came in at 10.7 ml/s.
         // Not with a feedforward (the model's head start is asked for) and not under pressure (a re-arm at
         // 8 bar must get its power back at once, see test_rearm_under_pressure_recovers).
-        _startHold = _startHoldRate > 0.0f && running <= 0.0f && _flowGains.ff <= 0.0f && _measuredFlow < START_FLOW_SEEN &&
-                     _filteredPressureSensor < START_HOLD_MAX_BAR;
+        // maxa4turbo.28: a shot that starts on trapped pressure (several bar on the sensor until the open valve
+        // has vented it, a few hundred ms) is the same cold start. .27 looked at the pressure once, at this
+        // moment, and so never held on such a start (shot 733). The hold now waits (_startHoldPending) and
+        // begins when the pressure has come down, as long as the meter has not shown water yet.
+        const bool cold = _startHoldRate > 0.0f && running <= 0.0f && _flowGains.ff <= 0.0f && _measuredFlow < START_FLOW_SEEN;
+        _startHold = cold && _filteredPressureSensor < START_HOLD_MAX_BAR;
+        _startHoldPending = cold && !_startHold;
         _startHoldLevel = start;
+        _startHoldStart = start;
+    }
+    if (_startHoldPending) {
+        if (_measuredFlow >= START_FLOW_SEEN) {
+            _startHoldPending = false; // water is moving under pressure: not a cold start
+        } else if (_filteredPressureSensor < START_HOLD_MAX_BAR) {
+            _startHoldPending = false; // vented: hold from the start power
+            _startHold = true;
+            _startHoldLevel = _startHoldStart;
+        }
     }
     if (_startHold) {
         _startHoldLevel += _startHoldRate * _dt;
