@@ -75,6 +75,8 @@ class PressureController {
     // Start hold (maxa4turbo.27): how fast the pump power may rise (share of the loop's range per second) while a
     // flow phase that started with the pump off still waits for the meter's first flow. 0 = off (as up to .26).
     void setStartHoldRate(float perSecond) { _startHoldRate = perSecond > 0.0f ? perSecond : 0.0f; }
+    // Room under the pressure ceiling in which the ceiling PI lets go (maxa4turbo.29), loop units per bar. 0 = as up to .28.
+    void setCeilingFreeGain(float perBar) { _ceilingFreeGain = perBar > 0.0f ? perBar : 0.0f; }
     bool isStartHoldActive() const { return _startHold; }
     float getPressureLoopIntegral() const { return _pressReset; }   // ceiling PI reset state (duty)
     float getRampedFlowSetpoint() const { return _flowSetpointRamped; }
@@ -206,6 +208,8 @@ class PressureController {
     static constexpr float START_FLOW_SEEN = 0.3f; // ml/s on the meter that counts as "water is moving"
     static constexpr float START_HOLD_MAX_BAR = 1.0f; // only a start without pressure is held
     float _startHoldRate = 0.05f; // 5 % of the range per second: 20 -> 29 % in shot 730's 1.75 s
+    static constexpr float CEILING_BAND_BAR = 0.7f; // this close to the ceiling the ceiling PI works as before
+    float _ceilingFreeGain = 0.5f;
     bool _startHold = false;
     bool _startHoldPending = false; // cold start on trapped pressure: the hold begins once it has vented
     float _startHoldStart = 0.0f;

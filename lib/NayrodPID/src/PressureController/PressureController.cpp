@@ -380,7 +380,13 @@ float PressureController::getPumpDutyCycleMeasuredFlow(float target) {
     float flowOut = ffDuty + _flowGains.kp * e + _flowReset;
     if (_startHold) // the hold sets the power; the reset feedback below keeps the integral on it: nothing winds up
         flowOut = _startHoldLevel;
-    const float pressOut = kpP * (ceiling - pAhead) + _pressReset;
+    // Far below the ceiling the pressure PI must not hold the pump (maxa4turbo.29). Both resets sit on the applied
+    // power, so the PI with the smaller proportional term is the one in charge: 3 ml/s short of the target
+    // (kp * e = 0.15) lost against 1.5 bar of room under a 2 bar ceiling (limKp * 1.5 = 0.045), and the power then
+    // rose only at limKi's pace. Shots 733 and 735 filled at 3-4 ml/s against 6 asked, at 0.5 bar. The room beyond
+    // CEILING_BAND_BAR now counts CEILING_FREE_GAIN per bar on top; within the band nothing changes.
+    const float freeRoom = std::max(0.0f, ceiling - pAhead - CEILING_BAND_BAR) * _ceilingFreeGain;
+    const float pressOut = kpP * (ceiling - pAhead) + freeRoom + _pressReset;
 
     float applied = std::min(flowOut, pressOut);
     _limBinding = pressOut < flowOut;

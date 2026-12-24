@@ -25,6 +25,18 @@ float fullDriveFlow(float p) { return std::max(0.0f, poly(kFlowA, kFlowB, kFlowC
 float slip(float p) { return std::max(0.0f, poly(kSlipA, kSlipB, kSlipC, kSlipD, p)); }
 float pumpFlow(float duty, float p) { return std::max(0.0f, duty * (fullDriveFlow(p) + slip(p)) - slip(p)); }
 
+// Max's pump on the open headspace (0.5 bar): 10 % 1.1, 22 % 2.9, 31 % 3.9, 48 % 10 ml/s; 38 % at 2.2 bar only 1.1.
+float measuredPumpFlow(float duty, float p) {
+    static const float x[] = {0.0f, 0.10f, 0.22f, 0.31f, 0.48f, 1.0f}, y[] = {0.0f, 1.1f, 2.9f, 3.9f, 10.0f, 24.0f};
+    float q = y[5];
+    for (int i = 1; i < 6; i++)
+        if (duty <= x[i]) {
+            q = y[i - 1] + (y[i] - y[i - 1]) * (duty - x[i - 1]) / (x[i] - x[i - 1]);
+            break;
+        }
+    return std::max(0.0f, q - 3.2f * (p - 0.5f));
+}
+
 struct Rig {
     static constexpr float kDt = 1.0f / 60.0f; // DimmedPump control period on the Pro (60 Hz)
     static constexpr float kMeterPeriod = 0.05f; // meter board sends $F at 20 Hz
@@ -49,6 +61,8 @@ struct Rig {
     bool meterValid = true;
     bool meterStuckAtZero = false; // meter keeps sending fresh lines but reads 0 (pulse wire off)
     bool sqrtPuck = false;         // puck flow ~ sqrt(P) instead of linear
+    bool measuredPump = false;     // low-pressure pump curve read from shots 730 / 733 / 735 instead of the model
+    float surge = 0.0f;            // ml/s: the water arrives in a surge that dies away in 0.05 s (one or two meter readings)
     float startDelay = 0.0f;       // s after t = 0 in which the pump delivers nothing (shot 730: 1.75 s)
     float t = 0.0f;
     float maxPressure = 0.0f;
@@ -64,7 +78,9 @@ struct Rig {
         // plant from the last duty
         const float dutyCmd = controllerOutput / 100.0f;
         dutyEff += (dutyCmd - dutyEff) * (kDt / pumpLag);
-        trueFlow = t < startDelay ? 0.0f : pumpFlow(dutyEff, pressure);
+        trueFlow = t < startDelay ? 0.0f : (measuredPump ? measuredPumpFlow(dutyEff, pressure) : pumpFlow(dutyEff, pressure));
+        if (surge > 0.0f && t >= startDelay)
+            trueFlow += surge * std::exp(-(t - startDelay) / 0.05f);
         const float puckFlow = sqrtPuck ? puckConductance * 3.0f * std::sqrt(std::max(0.0f, pressure)) : puckConductance * pressure;
         pressure += (trueFlow - puckFlow) / compliance * kDt;
         pressure = std::max(0.0f, pressure);
@@ -780,6 +796,69 @@ void test_start_hold_after_trapped_pressure() {
     TEST_ASSERT_FLOAT_WITHIN(0.3f, 6.0f, endNew);
 }
 
+// Shot 735: the fill crept at 2.9-3.9 ml/s with the ceiling PI in charge at 0.5 bar under a 2 bar ceiling.
+// Replays Fill Headspace (6 ml/s, 2 bar, until 1 bar) and Start Saturate (3 ml/s, 2 bar): the headspace takes 25 ml,
+// then the puck closes over about 3 s and the 2 bar ceiling has to hold.
+struct FillResult {
+    float flowAt3s = 0.0f, fillSeconds = 0.0f, peakFlow = 0.0f, peakBar = 0.0f, endBar = 0.0f;
+};
+static FillResult replayFill(float freeGain, float surge) {
+    Rig rig;
+    FlowLoopGains g;
+    g.kp = 0.05f;
+    g.ki = 0.15f;
+    g.startDuty = 0.20f;
+    g.deadZone = 0.10f;
+    g.knee = 0.25f;
+    rig.controller.setFlowLoopGains(g);
+    rig.controller.setCeilingFreeGain(freeGain);
+    rig.measuredPump = true;
+    rig.surge = surge;
+    rig.startDelay = 0.8f;
+    rig.rawFlowSetpoint = 6.0f;
+    rig.rawPressureSetpoint = 2.0f;
+    FillResult r;
+    float volume = 0.0f, closing = 0.0f;
+    bool saturate = false;
+    printf("free gain %.1f surge %.0f:", freeGain, surge);
+    for (int i = 0; i < 60 * 25; i++) {
+        volume += rig.trueFlow * Rig::kDt;
+        if (volume > 20.0f)
+            closing += Rig::kDt;
+        rig.puckConductance = 0.35f + 7.65f * std::exp(-closing / 1.0f);
+        rig.step();
+        if (i == 60 * 3)
+            r.flowAt3s = rig.trueFlow;
+        if (rig.t > rig.startDelay + 0.6f)
+            r.peakFlow = std::max(r.peakFlow, rig.trueFlow);
+        if (!saturate && rig.pressure >= 1.0f && volume > 20.0f) {
+            saturate = true;
+            r.fillSeconds = rig.t;
+            rig.rawFlowSetpoint = 3.0f;
+        }
+        if (i % 30 == 29 && i < 60 * 15)
+            printf(" %.0f/%.1f/%.1f%s", rig.controllerOutput, rig.trueFlow, rig.pressure, rig.controller.isPressureLimiting() ? "L" : "");
+    }
+    r.peakBar = rig.maxPressure;
+    r.endBar = rig.pressure;
+    printf("\nfree gain %.1f surge %.0f: %.1f ml/s at 3 s, fill %.1f s, peak %.1f ml/s, peak %.2f bar, end %.2f bar\n", freeGain, surge,
+           r.flowAt3s, r.fillSeconds, r.peakFlow, r.peakBar, r.endBar);
+    return r;
+}
+
+void test_fill_reaches_target_shot_735() {
+    replayFill(0.0f, 0.0f);
+    const FillResult was = replayFill(0.0f, 6.0f);
+    replayFill(0.5f, 0.0f);
+    const FillResult now = replayFill(0.5f, 6.0f);
+    TEST_ASSERT_TRUE(was.flowAt3s < 4.0f); // what the machine did
+    TEST_ASSERT_TRUE(now.flowAt3s > 5.0f);
+    TEST_ASSERT_TRUE(now.peakFlow < 6.9f);
+    TEST_ASSERT_TRUE(now.fillSeconds < was.fillSeconds - 1.5f);
+    TEST_ASSERT_TRUE(now.peakBar < 2.6f);
+    TEST_ASSERT_FLOAT_WITHIN(0.15f, 2.0f, now.endBar);
+}
+
 void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
     float p4 = 0, p8 = 0;
     fillPeak(0.05f, 4.0f, &p4);
@@ -820,6 +899,7 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_start_hold_shot_730);
     RUN_TEST(test_start_hold_after_trapped_pressure);
+    RUN_TEST(test_fill_reaches_target_shot_735);
     RUN_TEST(test_start_hold_keeps_rising);
     RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);
