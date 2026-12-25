@@ -94,6 +94,10 @@ void BLEScalePlugin::setup(Controller *controller, PluginManager *manager) {
     });
     manager->on("controller:brew:prestart", [this](Event const &) { onProcessStart(); });
     manager->on("controller:brew:end", [this](Event const &) {
+        tarePendingSince = 0; // the shot is over: a tare still waiting for the scale would wipe the cup's weight
+        if (!scaleReady || !lockScale())
+            return;
+        std::lock_guard<std::mutex> guard(scaleMutex, std::adopt_lock);
         if (scale != nullptr && scale->isConnected() && scale->hasTimerControl()) {
             scale->stopTimer();
         }
@@ -285,10 +289,13 @@ void BLEScalePlugin::emitConnectError(const std::string &address, const char *re
 }
 
 void BLEScalePlugin::disconnect() {
+    scaleReady = false;
     if (scale != nullptr) {
         // Add small delay to let any pending callbacks complete
         delay(50);
 
+        // A tare from the UI or web task may be using the scale right now
+        std::lock_guard<std::mutex> guard(scaleMutex);
         // Check if scale is still valid before calling disconnect
         if (scale) {
             scale->disconnect();
@@ -304,14 +311,35 @@ void BLEScalePlugin::disconnect() {
     }
 }
 
+// Bounded wait: the callers are the UI and web tasks, which must not stall.
+bool BLEScalePlugin::lockScale() const {
+    for (int i = 0; i < 20; i++) {
+        if (scaleMutex.try_lock())
+            return true;
+        delay(10);
+    }
+    ESP_LOGW("BLEScalePlugin", "Scale busy, command skipped");
+    return false;
+}
+
 void BLEScalePlugin::onProcessStart() const {
+    if (!scaleReady) {
+        // Connecting: the tare follows as soon as the scale is ready (establishConnection). Sending it now crashed the
+        // display (null write characteristic, core dump of Dec 25 2026).
+        const unsigned long now = millis();
+        tarePendingSince = now != 0 ? now : 1;
+        return;
+    }
+    if (!lockScale())
+        return;
+    std::lock_guard<std::mutex> guard(scaleMutex, std::adopt_lock);
     if (scale != nullptr && scale->isConnected()) {
         // Double tare with validation
         scale->tare();
         delay(50);
 
         // Check if scale is still connected before second tare
-        if (scale != nullptr && scale->isConnected()) {
+        if (scale->isConnected()) {
             scale->tare();
         }
     }
@@ -403,6 +431,12 @@ void BLEScalePlugin::establishConnection() {
                     scanner->initializeAsyncScan();
                 }
             } else {
+                scaleReady = true;
+                const unsigned long pendingSince = tarePendingSince.exchange(0);
+                if (pendingSince != 0 && millis() - pendingSince < PENDING_TARE_MAX_MS) {
+                    ESP_LOGI("BLEScalePlugin", "Sending the tare asked for while connecting");
+                    onProcessStart();
+                }
                 const String name = scale->getDeviceName().c_str();
                 if (controller->getSettings().getSavedScaleName() != name) {
                     controller->getSettings().setSavedScaleName(name);

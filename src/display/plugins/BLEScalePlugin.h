@@ -5,6 +5,7 @@
 #include "remote_scales_plugin_registry.h"
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 void on_ble_measurement(float value);
 
@@ -13,6 +14,8 @@ constexpr unsigned long UPDATE_INTERVAL_MS = 1000;
 constexpr unsigned long SCAN_WINDOW_MS = 5000;
 // Restart period of the continuous scale scan; NimBLE keeps advertisers whose scan response never arrived until the scan ends.
 constexpr unsigned long SCAN_REFRESH_MS = 60000;
+// A tare asked for while the scale is still connecting is sent when it is ready, unless that takes longer than this.
+constexpr unsigned long PENDING_TARE_MAX_MS = 5000;
 
 class BLEScalePlugin : public Plugin {
   public:
@@ -68,6 +71,7 @@ class BLEScalePlugin : public Plugin {
   private:
     void update();
     void onProcessStart() const;
+    bool lockScale() const;
     void pollScaleMetadata();
 
     void maintainScan(unsigned long now);
@@ -102,6 +106,13 @@ class BLEScalePlugin : public Plugin {
     RemoteScalesPluginRegistry *pluginRegistry = nullptr;
     std::unique_ptr<RemoteScalesScanner> scanner;
     std::unique_ptr<RemoteScales> scale = nullptr;
+
+    // Fork (maxa4turbo.32). A driver reports isConnected() as soon as the BLE link is up, before connect() has found the
+    // characteristics that tare() writes to. scaleReady is true only after connect() succeeded. scaleMutex keeps the
+    // loop task from freeing the scale while another task sends it a command; it is never held during connect().
+    std::atomic<bool> scaleReady{false};
+    mutable std::atomic<unsigned long> tarePendingSince{0}; // tare asked for while connecting, 0 = none
+    mutable std::mutex scaleMutex;
 };
 
 extern BLEScalePlugin BLEScales;
