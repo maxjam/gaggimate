@@ -210,7 +210,7 @@ class PressureController {
     static constexpr float START_FLOW_SEEN = 0.3f; // ml/s on the meter that counts as "water is moving"
     static constexpr float START_HOLD_MAX_BAR = 1.0f; // only a start without pressure is held
     float _startHoldRate = 0.05f; // 5 % of the range per second: 20 -> 29 % in shot 730's 1.75 s
-    static constexpr float HANDOVER_OVER_BAR = 0.3f; // this far over the target the taken-over power goes quickly
+    static constexpr float HANDOVER_OVER_BAR = 1.0f; // this far over the target the taken-over power goes quickly (0.3 in .30: too tight)
     static constexpr float HANDOVER_FAST_S = 0.1f;
     float _handoverTau = 3.0f;
     float _handoverDuty = 0.0f; // power taken over from the flow phase (0..1), fading

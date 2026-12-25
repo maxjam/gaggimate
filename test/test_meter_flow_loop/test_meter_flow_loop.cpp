@@ -872,7 +872,8 @@ struct RampResult {
     float minPower = 100.0f, minBar = 99.0f, barAt2s = 0.0f, barAt5s = 0.0f, peakBar = 0.0f, endBar = 0.0f;
     float exitBar = 0.0f, exitTime = 0.0f, maxFlow = 0.0f; // Extraction Start ends after 10 ml, at 4 ml/s or after 5 s
 };
-static RampResult replayRamp(float tau, float puck, float targetTo = 9.0f, float rampSeconds = 5.0f, float before = 2.0f, bool print = false) {
+static RampResult replayRamp(float tau, float puck, float targetTo = 9.0f, float rampSeconds = 5.0f, float before = 2.0f, bool print = false,
+                             float rampFrom = 0.0f) {
     Rig rig;
     FlowLoopGains g;
     g.kp = 0.05f;
@@ -891,7 +892,7 @@ static RampResult replayRamp(float tau, float puck, float targetTo = 9.0f, float
     rig.rawPressureSetpoint = before;
     rig.run(12.0f);
     RampResult r;
-    const float from = before;
+    const float from = rampFrom > 0.0f ? rampFrom : before; // the target can start under the ceiling of the phase before
     float volume = 0.0f;
     rig.rawFlowSetpoint = 6.0f;
     rig.maxPressure = 0.0f;
@@ -951,6 +952,20 @@ void test_pressure_phase_takes_over_running_power() {
     TEST_ASSERT_FLOAT_WITHIN(0.2f, a.barAt2s, b.barAt2s);
 }
 
+// Shot 742 (.30): Start Saturate ran at its 2 bar ceiling (2.1-2.2 bar), Stabilize Saturate (1.8 bar) was skipped, so
+// Extraction Start ramped from 1.8 bar: 0.3-0.4 bar under the pressure. .30 threw the power away there (39 -> 8 %).
+void test_pressure_phase_target_starts_below_pressure() {
+    for (float ceiling : {2.1f, 2.2f, 2.3f})
+        for (float puck : {0.3f, 0.45f, 0.6f}) {
+            const RampResult was = replayRamp(0.0f, puck, 9.0f, 5.0f, ceiling, false, 1.8f);
+            const RampResult now = replayRamp(3.0f, puck, 9.0f, 5.0f, ceiling, ceiling == 2.2f && puck == 0.45f, 1.8f);
+            TEST_ASSERT_TRUE(now.minPower > 20.0f);
+            TEST_ASSERT_TRUE(now.minBar > ceiling - 0.35f);
+            TEST_ASSERT_TRUE(now.barAt2s > was.barAt2s + 0.5f);
+            TEST_ASSERT_TRUE(now.peakBar < 9.3f);
+        }
+}
+
 void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
     float p4 = 0, p8 = 0;
     fillPeak(0.05f, 4.0f, &p4);
@@ -993,6 +1008,7 @@ int main(int, char **) {
     RUN_TEST(test_start_hold_after_trapped_pressure);
     RUN_TEST(test_fill_reaches_target_shot_735);
     RUN_TEST(test_pressure_phase_takes_over_running_power);
+    RUN_TEST(test_pressure_phase_target_starts_below_pressure);
     RUN_TEST(test_start_hold_keeps_rising);
     RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);
