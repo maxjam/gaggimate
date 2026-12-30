@@ -966,6 +966,62 @@ void test_pressure_phase_target_starts_below_pressure() {
         }
 }
 
+// Shots 757 / 769 (Linea Micra profile, pressure phases only): 6 s at 3 bar into the headspace, 3 s ramp to 9, 9 bar,
+// then 6 s down to 6. The pressure stood at 6.1-6.3 bar because the integral only works from 6.3 bar.
+struct PressureProfile {
+    float at14s = 0.0f, at20s = 0.0f, reached = 0.0f, peak = 0.0f, fillPower = 0.0f, endBar = 0.0f;
+};
+static PressureProfile pressureProfile(float puck, bool meter = true, bool print = false) {
+    Rig rig;
+    rig.controller.setGains(0.05f, 3.5f, 0.05f);
+    rig.controller.setPumpFlowPolyCoeffs(0.0f, 0.122f, -2.7966f, 26.1908f);
+    rig.controller.setPumpSlipPolyCoeffs(0.0f, -0.122f, 2.7966f, 0.3062f);
+    rig.measuredPump = true;
+    rig.sqrtPuck = true;
+    rig.meterValid = meter;
+    PressureProfile r;
+    float volume = 0.0f;
+    for (int i = 0; i < 60 * 45; i++) {
+        const float t = i / 60.0f;
+        rig.rawPressureSetpoint = t < 6.0f    ? 3.0f
+                                  : t < 9.0f  ? 3.0f + 2.0f * (t - 6.0f)
+                                  : t < 30.0f ? 9.0f
+                                              : std::max(6.0f, 9.0f - 0.5f * (t - 30.0f));
+        // headspace: the first 28 ml pass at about 1 bar, then the puck closes over the next 20 ml
+        const float shut = std::clamp((volume - 28.0f) / 20.0f, 0.0f, 1.0f);
+        rig.puckConductance = (6.0f + (puck - 6.0f) * shut) / 3.0f;
+        rig.step(PressureController::ControlMode::PRESSURE);
+        volume += rig.trueFlow * Rig::kDt;
+        if (i == 60 * 5)
+            r.fillPower = rig.controllerOutput;
+        if (i == 60 * 14)
+            r.at14s = rig.pressure;
+        if (i == 60 * 20)
+            r.at20s = rig.pressure;
+        if (r.reached == 0.0f && rig.pressure >= 8.8f)
+            r.reached = t;
+        if (print && i % 60 == 59)
+            printf(" %d:%.1f/%.0f/%.1f", i / 60 + 1, rig.pressure, rig.controllerOutput, rig.trueFlow);
+    }
+    r.peak = rig.maxPressure;
+    r.endBar = rig.pressure;
+    printf("%spuck %.2f meter %d: 14 s %.2f, 20 s %.2f, 8.8 bar at %.1f s, peak %.2f, end %.2f, fill power %.0f %%\n",
+           print ? "\n" : "", puck, meter, r.at14s, r.at20s, r.reached, r.peak, r.endBar, r.fillPower);
+    return r;
+}
+
+void test_pressure_phase_does_not_stall() {
+    for (float puck : {0.2f, 0.3f, 0.45f, 0.65f, 0.8f, 1.0f}) { // choked to coarse, ml/s per sqrt(bar)
+        const PressureProfile was = pressureProfile(puck, false), now = pressureProfile(puck, true, puck == 0.65f);
+        TEST_ASSERT_TRUE(now.at20s > 8.6f);
+        TEST_ASSERT_TRUE(now.reached > 0.0f && (was.reached == 0.0f || now.reached <= was.reached + 0.1f));
+        TEST_ASSERT_TRUE(now.peak < 9.4f);
+        TEST_ASSERT_FLOAT_WITHIN(0.4f, 6.0f, now.endBar);
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, was.fillPower, now.fillPower); // no wind-up while the headspace fills
+    }
+    TEST_ASSERT_TRUE(pressureProfile(0.65f, false).at20s < 6.8f); // what shot 757 did; also: no meter, no change
+}
+
 void test_start_hold_keeps_rising() { // a pump that gives nothing at the start power still gets more
     float p4 = 0, p8 = 0;
     fillPeak(0.05f, 4.0f, &p4);
@@ -1009,6 +1065,7 @@ int main(int, char **) {
     RUN_TEST(test_fill_reaches_target_shot_735);
     RUN_TEST(test_pressure_phase_takes_over_running_power);
     RUN_TEST(test_pressure_phase_target_starts_below_pressure);
+    RUN_TEST(test_pressure_phase_does_not_stall);
     RUN_TEST(test_start_hold_keeps_rising);
     RUN_TEST(test_start_hold_no_delay_same_as_before);
     RUN_TEST(test_open_group_tracks_target);

@@ -75,6 +75,8 @@ void PressureController::update(ControlMode mode, bool freshPressure, float samp
     else if (mode != ControlMode::PRESSURE)
         _handoverDuty = 0.0f;
     _lastControlMode = mode;
+    if (mode != ControlMode::PRESSURE)
+        resetStall();
 
     if (mode == ControlMode::FLOW && _flowLoopEnabled) {
         // Fork: flow phases run closed loop on the flow meter. The phase's pressure setpoint is a
@@ -96,6 +98,7 @@ void PressureController::update(ControlMode mode, bool freshPressure, float samp
         *_ctrlOutput = std::min(flowOutput, pressureOutput);
         if (flowOutput < pressureOutput) {
             _errorIntegral = 0.0f; // Reset error buildup in flow target
+            resetStall();
         }
     } else if (mode == ControlMode::FLOW) {
         *_ctrlOutput = getPumpDutyCycleForFlowRate();
@@ -592,6 +595,7 @@ float PressureController::getPumpDutyCycleForPressure() {
         _errorIntegral = 0.0f;
         _pressureITerm = 0.0f;
         _handoverDuty = 0.0f;
+        resetStall();
         *_ctrlOutput = 0.0f;
         _previousPressure = 0.0f;
         return 0.0f;
@@ -626,7 +630,9 @@ float PressureController::getPumpDutyCycleForPressure() {
     float denominator = fmaxf(1.0f - pressureRatio, 0.0001f); // Clamp to minimum 0.0001
     float Ki = _integralGain / denominator;
     // Integrate only inside the boundary layer so headspace fill can't wind up an overshoot the pump can't undo
-    const bool integrating = fabsf(error) < epsilon;
+    // Fork (maxa4turbo.33): and when the pressure stands still under that layer on a loaded puck, see stalledBelowTarget()
+    const bool inLayer = fabsf(error) < epsilon;
+    const bool integrating = stalledBelowTarget(error, inLayer) || inLayer;
     if (integrating)
         _errorIntegral += error * _dt;
     float iterm = Ki * _errorIntegral;
@@ -658,8 +664,33 @@ float PressureController::getPumpDutyCycleForPressure() {
     return std::clamp(_pumpDutyCycle * 100.0f, 0.0f, 100.0f);
 }
 
+// Fork (maxa4turbo.33): the integral works only within 30 % of the target. Below that the loop is proportional, and with
+// the machine's gains it settles where its power just carries the puck's flow: shot 757 stood at 6.1 bar against 9 for
+// 12 s (61 % power, integral from 6.3 bar), shot 769 for 6 s. The limit is there for the headspace: while that fills the
+// pressure also stands still far under the target, and an integral would wind up. The meter tells the two apart: filling
+// takes 4-8 ml/s, a loaded puck passes less than 3. Without a live meter nothing changes.
+bool PressureController::stalledBelowTarget(float error, bool inLayer) {
+    const bool loaded = _flowLoopEnabled && _measuredFlowValid && _filteredPressureSensor > STALL_MIN_BAR;
+    if (!loaded || error >= 0.0f || inLayer || _measuredFlow > STALL_RELEASE_FLOW) {
+        resetStall();
+        return false;
+    }
+    if (_stalled)
+        return true; // until the layer is reached: the integral itself makes the pressure move again
+    const bool still = _measuredFlow < STALL_MAX_FLOW && fabsf(_filteredPressureDerivative) < STALL_BAR_PER_S;
+    _stallTime = still ? _stallTime + _dt : 0.0f;
+    _stalled = _stallTime >= STALL_SECONDS;
+    return _stalled;
+}
+
+void PressureController::resetStall() {
+    _stalled = false;
+    _stallTime = 0.0f;
+}
+
 void PressureController::reset() {
     initSetpointFilter(_filteredPressureSensor);
+    resetStall();
     _errorIntegral = 0.0f;
     _pumpFlowRate = 0.0f;
     _puckSaturationVolume = 0.0f;

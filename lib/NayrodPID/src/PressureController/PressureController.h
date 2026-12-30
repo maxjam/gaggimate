@@ -106,6 +106,8 @@ class PressureController {
 
   private:
     float getPumpDutyCycleForPressure();
+    bool stalledBelowTarget(float error, bool inLayer);
+    void resetStall();
     float getPumpDutyCycleMeasuredFlow(float target);
     float rampFlowSetpoint(float target);
     float loopFromPump(float duty) const; // pump power -> loop output u (dead zone removed)
@@ -215,6 +217,13 @@ class PressureController {
     float _handoverTau = 3.0f;
     float _handoverDuty = 0.0f; // power taken over from the flow phase (0..1), fading
     ControlMode _lastControlMode = ControlMode::POWER;
+    static constexpr float STALL_MIN_BAR = 1.5f;      // pressure loop stuck under its target (maxa4turbo.33)
+    static constexpr float STALL_MAX_FLOW = 3.0f;     // ml/s: less than this = the puck is loaded, not filling
+    static constexpr float STALL_RELEASE_FLOW = 4.0f; // ml/s: more than this = filling again
+    static constexpr float STALL_BAR_PER_S = 0.2f;
+    static constexpr float STALL_SECONDS = 0.3f;
+    float _stallTime = 0.0f;
+    bool _stalled = false;
     static constexpr float CEILING_BAND_BAR = 0.7f; // this close to the ceiling the ceiling PI works as before
     float _ceilingFreeGain = 0.5f;
     bool _startHold = false;
